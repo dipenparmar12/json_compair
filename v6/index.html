@@ -8934,6 +8934,7 @@
         clearTimeout(window.autoSaveTimer);
         clearTimeout(window.diffRefreshTimer);
         clearTimeout(window.csvButtonTimer);
+        clearTimeout(largeSaveTimer);
         try {
           StorageManager.clearStorage();
         } catch (err) {
@@ -9161,6 +9162,27 @@
         return { summary: done ? pill.textContent.trim() : null };
       }
 
+      // Large pairs (> AUTOSAVE_MAX_BYTES) are saved to IndexedDB on this timer.
+      // The pair is read when it fires, not when it was scheduled, so a Clear
+      // in between can never write the old content back.
+      const LARGE_SAVE_DEBOUNCE_MS = 2000;
+      let largeSaveTimer = null;
+      function saveLargeToIndexedDB() {
+        largeSaveTimer = null;
+        if (!StorageManager.saveToIndexedDB) return;
+        const pristine = _ignorePristine;
+        if (diffStats && diffStats.truncated && !pristine) return;   // never save a page
+        const left = pristine ? pristine.left : mergeView.a.state.doc.toString();
+        const right = pristine ? pristine.right : mergeView.b.state.doc.toString();
+        if (left.length + right.length <= AUTOSAVE_MAX_BYTES) return;  // the sync path owns it
+        StorageManager.saveToIndexedDB(left, right, sessionMeta()).catch((err) => {
+          console.warn('Large comparison could not be saved', err);
+          showNotice('warn',
+            'This comparison is too large to keep for the next visit — use Export to save a copy.',
+            { key: 'large-save' });
+        });
+      }
+
       // Save content to storage (called by auto-save extension)
       function saveContent() {
         // What gets WRITTEN is the pristine pair when one exists (ignore /
@@ -9189,21 +9211,16 @@
           ? pristine.left.length + pristine.right.length
           : mergeView.a.state.doc.length + mergeView.b.state.doc.length;
 
+        clearTimeout(largeSaveTimer);
         if (total > AUTOSAVE_MAX_BYTES) {
-          // Too large for localStorage. Skip the synchronous multi-MB
-          // toString()+stringify (and the branch-modified reads) that would
-          // otherwise run on every change and thrash memory.
-          if (!window.__autosaveSkipNotified) {
-            window.__autosaveSkipNotified = true;
-            if (window.PerformanceToast) {
-              PerformanceToast.show(
-                'Content is too large to auto-save locally — use Export snapshot to keep a copy.',
-                'info', 5000
-              );
-            }
-          }
+          // Too large for localStorage's synchronous write. It used to be
+          // skipped outright, so a reload silently lost the comparison
+          // (issue #27). It goes to IndexedDB instead: asynchronous, no
+          // stringify, on a longer debounce so typing does not rewrite
+          // megabytes per keystroke. The startup restore card already reads
+          // the newest of the two stores.
+          largeSaveTimer = setTimeout(saveLargeToIndexedDB, LARGE_SAVE_DEBOUNCE_MS);
         } else {
-          window.__autosaveSkipNotified = false;
           // Materialized only once we know it is small enough to write — the
           // whole point of the guard above is to skip this toString() on
           // multi-MB content.
