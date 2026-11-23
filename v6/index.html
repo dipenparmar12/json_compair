@@ -4795,10 +4795,21 @@
           // persists) its real values. Restoring the side we are about to blank
           // would just be a wasted multi-MB dispatch. Either way the snapshot is
           // dropped, so it can't resurrect the cleared side on the next save.
+          // Blank this pane FIRST, then restore the other. Restoring first wrote
+          // the survivor's whole document while this pane still held its page,
+          // so CM6 re-diffed the full pair: 1.55 s of a 1.75 s click at ~3 MB a
+          // side (issue #26). Against an empty pane that diff is trivial. The
+          // guard keeps the autosave listener from dropping _ignorePristine
+          // before restoreIgnorePristine() reads it.
+          _blockAligning = true;
+          try {
+            editor.dispatch({
+              changes: { from: 0, to: editor.state.doc.length, insert: "" }
+            });
+          } finally {
+            _blockAligning = false;
+          }
           restoreIgnorePristine(side === 'left' ? 'right' : 'left');
-          editor.dispatch({
-            changes: { from: 0, to: editor.state.doc.length, insert: "" }
-          });
 
           // Persist the cleared state right away instead of waiting for the
           // debounced autosave — a refresh inside that window used to bring
