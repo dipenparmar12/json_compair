@@ -4810,6 +4810,7 @@
             _blockAligning = false;
           }
           restoreIgnorePristine(side === 'left' ? 'right' : 'left');
+          lastRawCsv[side] = null;    // the cleared side's CSV sample, kept for "Convert all" (issue #10)
 
           // Persist the cleared state right away instead of waiting for the
           // debounced autosave — a refresh inside that window used to bring
