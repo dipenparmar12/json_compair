@@ -8501,11 +8501,9 @@
         const autoSort = document.getElementById('auto-sort-keys')?.checked;
         const autoFix = document.getElementById('auto-fix-json')?.checked !== false;
 
-        const from = opts.range ? opts.range.from : 0;
-        const to = opts.range ? opts.range.to : editor.state.doc.length;
-
         let content = rawText;
         let handled = false;
+        let wholeDoc = false;     // content is one complete document (parsed JSON / converted CSV)
         // Raised after the write, not before: the notice offers Undo, and there
         // is nothing to undo until the pane actually holds the repaired text.
         let pendingRepairNotice = null;
@@ -8544,6 +8542,7 @@
             lastIngestParseError[side] = null;
             content = buildJSONString(rep.value, { autoSort, autoFormat, raw: rep.text });
             handled = true;
+            wholeDoc = true;
             if (rep.changed && rep.repairs && rep.repairs.length) {
               pendingRepairNotice = {
                 side,
@@ -8580,6 +8579,7 @@
             } else {
             content = res.json;
             handled = true;
+            wholeDoc = true;
             if (res.truncated) {
               lastRawCsv[side] = rawText;      // for "Convert all anyway"
               showSampleNotice(side, res.builtRows, res.approxTotalRows);
@@ -8611,7 +8611,21 @@
         //    is what locks the main thread. Aligning first collapses it to the
         //    handful of genuinely-changed fields. Only for a full-doc replace;
         //    range/partial pastes dispatch normally and re-align on the debounce.
-        const fullReplace = (from === 0 && to === editor.state.doc.length);
+        // The range is read HERE, after the awaits above, from the document as
+        // it is now: positions captured before a CSV conversion can be stale.
+        const doc = editor.state.doc;
+        let from = opts.range ? Math.min(opts.range.from, doc.length) : 0;
+        let to = opts.range ? Math.min(opts.range.to, doc.length) : doc.length;
+        // A whole document (parsed JSON or converted CSV) pasted at the start or
+        // the end of a panel replaces it. Inserted there it would sit next to
+        // the old content as two documents, which is not JSON: alignment, the
+        // record model and Details all switched off and the pair fell back to a
+        // plain-text diff (issue #25). A paste inside the document (between
+        // keys, into an array) still inserts. Ctrl+Z restores the old content.
+        if (wholeDoc && (rangeIsBlank(doc, 0, from) || rangeIsBlank(doc, to, doc.length))) {
+          from = 0; to = doc.length;
+        }
+        const fullReplace = (from === 0 && to === doc.length);
         const otherPane = side === 'left' ? mergeView.b : mergeView.a;
         // The panes are NOT the document. When the other side is showing one
         // WINDOW of a large collection (or normalized values for ignored keys),
@@ -9203,6 +9217,16 @@
         updateClearButtonVisibility();
         updateDiffStatus();
         updatePaneButtonVisibility();
+      }
+
+      // True when doc[from, to) holds only whitespace. Exits at the first
+      // visible character, so a caret next to content answers in O(1).
+      function rangeIsBlank(doc, from, to) {
+        if (from >= to) return true;
+        for (const iter = doc.iterRange(from, to); !iter.next().done;) {
+          if (/\S/.test(iter.value)) return false;
+        }
+        return true;
       }
 
       // True when the doc contains no non-whitespace character. Walks the doc's
