@@ -818,13 +818,17 @@
         </div>
       </div>
 
-      <!-- Footer with version info -->
+      <!-- Footer with version info and per-panel export slots -->
       <div class="app-footer">
-        <span>CodeMirror 6 (Modern)</span>
-        <span class="footer-sep">|</span>
-        <a href="../index.html">← Version Selector</a>
-        <span class="footer-sep">|</span>
-        <a href="../v5/index.html">Switch to v5 (Legacy)</a>
+        <div class="app-footer-slot app-footer-left" id="footer-export-left"></div>
+        <div class="app-footer-center">
+          <span>CodeMirror 6 (Modern)</span>
+          <span class="footer-sep">|</span>
+          <a href="../index.html">← Version Selector</a>
+          <span class="footer-sep">|</span>
+          <a href="../v5/index.html">Switch to v5 (Legacy)</a>
+        </div>
+        <div class="app-footer-slot app-footer-right" id="footer-export-right"></div>
       </div>
     </div>
 
@@ -4867,13 +4871,17 @@
         paneElement.style.position = 'relative';
         paneElement.appendChild(controls);
 
-        // Bottom bar: branch tabs on the left, this panel's file actions on the
-        // right — CSV→JSON / JSON→CSV / Export (unchanged, just re-homed) and
-        // the show/hide-tabs toggle, which stays put in both modes.
+        // Bottom bar: branch tabs on the left, this panel's conversion actions
+        // and show/hide-tabs toggle on the right. Per-panel Export lives in the
+        // app footer below, revealed on panel/footer hover to keep tabs uncluttered.
         const footer = addPaneFooter(paneElement, side);
         addCSVConversionButton(footer.actions, side);
         addJSONToCSVButton(footer.actions, side);
-        addExportDropdown(footer.actions, side);
+        const exportSlot = document.getElementById(`footer-export-${side}`);
+        if (exportSlot) {
+          exportSlot.textContent = '';
+          addExportDropdown(exportSlot, side, paneElement);
+        }
         footer.actions.appendChild(createTabsToggle());
         applyBranchTabsVisibility();
 
@@ -6129,38 +6137,46 @@
         paneElement.appendChild(convertBtn);
       }
       
-      // Add export dropdown button at bottom of pane
-      function addExportDropdown(paneElement, side) {
+      // Add export dropdown button in the app footer (revealed on panel/footer hover)
+      function addExportDropdown(hostElement, side, paneElement) {
         const container = document.createElement('div');
         container.className = `export-dropdown-container export-dropdown-${side}`;
         
         const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
         exportBtn.className = 'export-dropdown-btn';
         exportBtn.textContent = '📥 Export';
-        exportBtn.title = 'Export content as file';
+        exportBtn.title = `Export ${side} panel content as file`;
         
         const dropdown = document.createElement('div');
         dropdown.className = 'export-dropdown-menu';
         dropdown.style.display = 'none';
+
+        const closeDropdown = () => {
+          dropdown.style.display = 'none';
+          container.classList.remove('is-open');
+        };
         
         // Export as JSON option
         const exportJSON = document.createElement('button');
+        exportJSON.type = 'button';
         exportJSON.className = 'export-dropdown-item';
         exportJSON.textContent = '📋 Export as JSON';
         exportJSON.onclick = (e) => {
           e.stopPropagation();
           exportPanelContent(side, 'json');
-          dropdown.style.display = 'none';
+          closeDropdown();
         };
         
         // Export as CSV option
         const exportCSV = document.createElement('button');
+        exportCSV.type = 'button';
         exportCSV.className = 'export-dropdown-item';
         exportCSV.textContent = '📊 Export as CSV';
         exportCSV.onclick = (e) => {
           e.stopPropagation();
           exportPanelContent(side, 'csv');
-          dropdown.style.display = 'none';
+          closeDropdown();
         };
         
         dropdown.appendChild(exportJSON);
@@ -6171,20 +6187,48 @@
           e.stopPropagation();
           const isOpen = dropdown.style.display === 'block';
           // Close all other dropdowns first
-          document.querySelectorAll('.export-dropdown-menu').forEach(d => d.style.display = 'none');
-          dropdown.style.display = isOpen ? 'none' : 'block';
+          document.querySelectorAll('.export-dropdown-container').forEach((c) => {
+            c.classList.remove('is-open');
+            const m = c.querySelector('.export-dropdown-menu');
+            if (m) m.style.display = 'none';
+          });
+          if (!isOpen) {
+            dropdown.style.display = 'block';
+            container.classList.add('is-open');
+          }
         };
         
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
           if (!container.contains(e.target)) {
-            dropdown.style.display = 'none';
+            closeDropdown();
           }
         });
+
+        // Reveal in the footer whenever the corresponding panel is hovered
+        // (with a brief grace window so moving the pointer down to click it stays smooth).
+        if (paneElement) {
+          let hideTimer = null;
+          const showOnHover = () => {
+            if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+            container.classList.add('is-pane-hovered');
+          };
+          const scheduleHide = () => {
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => {
+              container.classList.remove('is-pane-hovered');
+              hideTimer = null;
+            }, 220);
+          };
+          paneElement.addEventListener('mouseenter', showOnHover);
+          paneElement.addEventListener('mouseleave', scheduleHide);
+          container.addEventListener('mouseenter', showOnHover);
+          container.addEventListener('mouseleave', scheduleHide);
+        }
         
         container.appendChild(exportBtn);
         container.appendChild(dropdown);
-        paneElement.appendChild(container);
+        hostElement.appendChild(container);
       }
       
       // Export panel content as JSON or CSV file

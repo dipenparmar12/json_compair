@@ -530,12 +530,18 @@ ins {
     position: absolute;
     bottom: calc(100% + 6px);
     right: 0;
+    z-index: 1002;
     min-width: 160px;
     padding: 4px;
     background: var(--bg-elev);
     border: 1px solid var(--border);
     border-radius: 8px;
     box-shadow: var(--shadow);
+}
+
+.export-dropdown-left .export-dropdown-menu {
+    left: 0;
+    right: auto;
 }
 
 .export-dropdown-item {
@@ -1760,15 +1766,50 @@ button:disabled,
 /* ---- Footer ---- */
 .app-footer {
     flex-shrink: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 12px;
+    padding: 6px 12px;
     font-size: 12px;
     color: var(--text-muted);
     background: var(--bg-muted);
     border-top: 1px solid var(--border);
+}
+
+.app-footer-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.app-footer-slot {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+}
+
+.app-footer-left { justify-content: flex-start; }
+.app-footer-right { justify-content: flex-end; }
+
+.app-footer .export-dropdown-container:not(.visible) {
+    display: none;
+}
+
+.app-footer .export-dropdown-container.visible {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+}
+
+.app-footer .export-dropdown-container.visible.is-pane-hovered,
+.app-footer .export-dropdown-container.visible.is-open,
+.app-footer .export-dropdown-container.visible:focus-within,
+.app-footer:hover .export-dropdown-container.visible {
+    opacity: 1;
+    pointer-events: auto;
 }
 
 .app-footer a {
