@@ -212,14 +212,45 @@ window.SnapshotHandler = {
   },
   
   /**
+   * Build the snapshot download filename:
+   *   json-compare-snapshot[-<sanitized-name>]-YYYY-MM-DD-MM-SS.zip
+   * @param {string} [customName=''] - Optional user-provided name
+   * @param {Date} [now=new Date()] - Timestamp source (local time)
+   * @returns {string}
+   */
+  buildFilename(customName = '', now = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const timestamp = [
+      now.getFullYear(),
+      pad(now.getMonth() + 1),
+      pad(now.getDate()),
+      pad(now.getMinutes()),
+      pad(now.getSeconds())
+    ].join('-');
+
+    const safeName = String(customName || '')
+      .trim()
+      .replace(/\.zip$/i, '')
+      .replace(/[<>:"/\\|?*\x00-\x1f\s]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^[-.]+|[-.]+$/g, '');
+
+    return safeName
+      ? `json-compare-snapshot-${safeName}-${timestamp}.zip`
+      : `json-compare-snapshot-${timestamp}.zip`;
+  },
+
+  /**
    * Create and download snapshot
    * @param {string} leftContent - Left panel content
    * @param {string} rightContent - Right panel content
    * @param {object} settings - Application settings
    * @param {boolean|object} includeBranches - true = every stored branch; an object =
    *   exactly those branches (the caller has added content not saved yet)
+   * @param {string} [customName=''] - Optional user-provided snapshot name
+   * @returns {Promise<string>} Downloaded filename
    */
-  async createAndDownload(leftContent, rightContent, settings, includeBranches = true) {
+  async createAndDownload(leftContent, rightContent, settings, includeBranches = true, customName = '') {
     let branches = null;
     
     // Export branches if requested and BranchManager is available
@@ -234,8 +265,8 @@ window.SnapshotHandler = {
     }
     
     const blob = await ZipSnapshotManager.createSnapshot(leftContent, rightContent, settings, branches);
-    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-    const filename = `json-compare-snapshot-${timestamp}.zip`;
+    const filename = this.buildFilename(customName);
     ZipSnapshotManager.downloadSnapshot(blob, filename);
+    return filename;
   }
 };
