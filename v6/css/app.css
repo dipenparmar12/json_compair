@@ -2914,10 +2914,15 @@ button:disabled,
 }
 .branch-tab:hover .branch-tab-close,
 .branch-tab[aria-selected="true"] .branch-tab-close { opacity: 1; }
-.branch-tab-close:hover {
+.branch-tab-close:hover,
+.branch-tab-close.is-armed {
     background: var(--branch-danger-soft);
     color: var(--branch-danger);
     border: 0;
+    opacity: 1;
+}
+.branch-tab-close.is-armed {
+    box-shadow: 0 0 0 1px var(--branch-danger);
 }
 
 /* Per-branch save state: saved = check, unsaved = amber dot (click saves),
@@ -3093,12 +3098,50 @@ button:disabled,
     color: var(--text);
 }
 .branch-dropdown-section-header {
-    padding: 6px 8px 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 4px 8px;
     font-size: 10.5px;
     font-weight: 600;
     letter-spacing: 0.5px;
     text-transform: uppercase;
     color: var(--text-faint);
+}
+.branch-dropdown-section-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.branch-reset-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+    transition: background-color 0.12s, color 0.12s, opacity 0.12s;
+}
+.branch-reset-icon-btn .i {
+    width: 13px;
+    height: 13px;
+}
+.branch-reset-icon-btn:hover:not(:disabled),
+.branch-reset-icon-btn:focus-visible:not(:disabled) {
+    background: var(--branch-danger-soft);
+    color: var(--branch-danger);
+}
+.branch-reset-icon-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
 }
 .branch-dropdown-section-header .section-icon { display: none; }
 .branch-dropdown-item {

@@ -5242,16 +5242,18 @@
         return next ? next.id : mainBranchOf(side);
       }
 
-      async function requestDeleteBranch(side, branchId, anchor) {
+      async function requestDeleteBranch(side, branchId, anchor, confirmTrigger = null) {
         if (isMainBranch(branchId)) return;
         const dirty = activeBranches[side] === branchId && branchModified[side];
+        const repeatHint = confirmTrigger ? ' Click Delete or × again to confirm.' : '';
         const ok = await confirmPopover(anchor, {
           title: `Delete “${branchName(branchId)}”?`,
-          message: dirty
+          message: (dirty
             ? 'The branch and the unsaved changes in this panel will be removed.'
-            : 'The branch and its saved content will be removed.',
+            : 'The branch and its saved content will be removed.') + repeatHint,
           confirmLabel: 'Delete',
-          danger: true
+          danger: true,
+          confirmTrigger
         });
         if (ok) await deleteBranchById(branchId, side);
       }
@@ -5472,7 +5474,7 @@
       // Anchored to the tab rather than a browser confirm(): it stays next to
       // what is being deleted and does not block the page.
       let _confirmPop = null;
-      function confirmPopover(anchor, { title, message, confirmLabel = 'OK', altLabel = '', danger = false }) {
+      function confirmPopover(anchor, { title, message, confirmLabel = 'OK', altLabel = '', danger = false, confirmTrigger = null }) {
         if (_confirmPop) _confirmPop.cancel();
         return new Promise((resolve) => {
           const pop = document.createElement('div');
@@ -5524,19 +5526,33 @@
           pop.style.top = Math.max(8, top) + 'px';
           pop.style.left = left + 'px';
 
+          if (confirmTrigger) confirmTrigger.classList.add('is-armed');
           const prevFocus = document.activeElement;
           const finish = (value) => {
             if (!pop.isConnected) return;
             pop.remove();
+            if (confirmTrigger) confirmTrigger.classList.remove('is-armed');
             _confirmPop = null;
             document.removeEventListener('mousedown', onDown, true);
+            document.removeEventListener('click', onTriggerClick, true);
             document.removeEventListener('keydown', onKey, true);
             window.removeEventListener('resize', onCancel);
             if (prevFocus && prevFocus.isConnected && prevFocus.focus) prevFocus.focus({ preventScroll: true });
             resolve(value);
           };
           const onCancel = () => finish(false);
-          const onDown = (e) => { if (!pop.contains(e.target)) finish(false); };
+          const onDown = (e) => {
+            if (pop.contains(e.target)) return;
+            if (confirmTrigger && confirmTrigger.contains(e.target)) return;
+            finish(false);
+          };
+          const onTriggerClick = (e) => {
+            if (confirmTrigger && confirmTrigger.contains(e.target)) {
+              e.preventDefault();
+              e.stopPropagation();
+              finish(true);
+            }
+          };
           const onKey = (e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -5554,6 +5570,7 @@
           yes.onclick = () => finish(true);
           if (alt) alt.onclick = () => finish('alt');
           document.addEventListener('mousedown', onDown, true);
+          if (confirmTrigger) document.addEventListener('click', onTriggerClick, true);
           document.addEventListener('keydown', onKey, true);
           window.addEventListener('resize', onCancel);
           _confirmPop = { cancel: onCancel };
@@ -5680,9 +5697,10 @@
           const tab = e.target.closest('.branch-tab');
           if (!tab || e.target.closest('.inline-rename')) return;
           const id = tab.dataset.branchId;
-          if (e.target.closest('.branch-tab-close')) {
+          const closeBtn = e.target.closest('.branch-tab-close');
+          if (closeBtn) {
             e.stopPropagation();
-            requestDeleteBranch(side, id, tab);
+            requestDeleteBranch(side, id, tab, closeBtn);
             return;
           }
           if (e.target.closest('.branch-tab-status[data-state="unsaved"]')) {
@@ -5798,26 +5816,53 @@
         dropdown.id = `branch-dropdown-${side}`;
         dropdown.style.display = 'none';
 
+        let closeTimer = null;
+        let onOutside = null;
+        const cancelClose = () => {
+          if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+        };
         const close = () => {
+          cancelClose();
           dropdown.style.display = 'none';
           btn.setAttribute('aria-expanded', 'false');
+          if (onOutside) {
+            document.removeEventListener('click', onOutside);
+            onOutside = null;
+          }
         };
-
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const open = dropdown.style.display !== 'none';
+        const open = () => {
+          cancelClose();
+          if (dropdown.style.display !== 'none') return;
           closeMenus(null);            // one menu at a time, toolbar menus included
-          if (open) return;
           populateBranchDropdown(side, dropdown, close);
           dropdown.style.display = 'block';
           btn.setAttribute('aria-expanded', 'true');
-          const onOutside = (ev) => {
-            if (!container.contains(ev.target)) {
-              close();
-              document.removeEventListener('click', onOutside);
-            }
+          onOutside = (ev) => {
+            if (!container.contains(ev.target)) close();
           };
-          setTimeout(() => document.addEventListener('click', onOutside), 0);
+          setTimeout(() => {
+            if (onOutside) document.addEventListener('click', onOutside);
+          }, 0);
+        };
+        const scheduleClose = () => {
+          cancelClose();
+          // Keep open while renaming a branch inline inside the dropdown.
+          if (dropdown.querySelector('.inline-rename')) return;
+          closeTimer = setTimeout(close, 180);
+        };
+
+        container.addEventListener('mouseenter', open);
+        container.addEventListener('mouseleave', scheduleClose);
+
+        // Keep click/keyboard accessible for touch devices and keyboard users.
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          if (dropdown.style.display === 'none') {
+            open();
+          } else if (e.detail === 0) {
+            // Keyboard Enter/Space toggles cleanly.
+            close();
+          }
         };
 
         container.append(btn, dropdown);
@@ -5833,10 +5878,29 @@
 
         const header = document.createElement('div');
         header.className = 'branch-dropdown-section-header';
+        const headerTitle = document.createElement('span');
+        headerTitle.className = 'branch-dropdown-section-title';
         const pin = document.createElement('span');
         pin.className = 'section-icon';
         pin.textContent = '📌';
-        header.append(pin, ` ${sideName(side)} Panel Branches`);
+        headerTitle.append(pin, ` ${sideName(side)} Panel Branches`);
+        const hasExtraBranches = window.BranchManager.listBranches().some((b) => !isMainBranch(b.id));
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'branch-reset-icon-btn';
+        resetBtn.innerHTML = '<svg class="i"><use href="#i-trash"/></svg>';
+        resetBtn.disabled = !hasExtraBranches;
+        resetBtn.title = hasExtraBranches
+          ? 'Reset all branches (delete all extra branches)'
+          : 'No extra branches to reset';
+        resetBtn.setAttribute('aria-label', 'Reset all branches');
+        resetBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (!hasExtraBranches) return;
+          close();
+          resetAllBranches(side);
+        };
+        header.append(headerTitle, resetBtn);
         dropdown.appendChild(header);
 
         const branches = window.BranchManager.listBranches(side);
@@ -5916,7 +5980,6 @@
           dropdown.appendChild(el);
         };
         item('➕', 'New Empty Branch', 'Create a new branch with empty content', () => createNewBranch(side));
-        item('🔄', 'Reset All Branches', 'Delete all branches and restore fresh state', () => resetAllBranches(side), 'branch-delete');
 
         const total = window.BranchManager.listBranches().length;
         const info = document.createElement('div');
