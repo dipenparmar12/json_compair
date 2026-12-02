@@ -528,7 +528,14 @@
                    selected at once fill left and right. -->
               <button id="btn-open-file" class="dropdown-item"><svg class="i"><use href="#i-folder"/></svg>Open file(s)… <span class="dropdown-hint">1 or 2</span></button>
               <button id="btn-import" class="dropdown-item"><svg class="i"><use href="#i-import"/></svg>Import snapshot</button>
-              <button id="btn-share" class="dropdown-item"><svg class="i"><use href="#i-share"/></svg>Export / Share</button>
+              <div class="dropdown-share-group">
+                <button id="btn-share" class="dropdown-item"><svg class="i"><use href="#i-share"/></svg><span class="btn-share-label">Export / Share</span></button>
+                <input type="text" id="export-snapshot-name" class="dropdown-input"
+                       placeholder="Snapshot name (optional)"
+                       aria-label="Snapshot name (optional)"
+                       title="Optional name for exported snapshot: json-compare-snapshot-<name>-YYYY-MM-DD-MM-SS.zip"
+                       autocomplete="off" spellcheck="false" />
+              </div>
               <button id="btn-reset-all" class="dropdown-item dropdown-item-danger" title="Choose what to clear: panel content, branches, comparison rules, app settings"><svg class="i"><use href="#i-trash"/></svg>Reset…</button>
               <input type="file" id="file-open" multiple
                      accept=".json,.csv,.tsv,.txt,.ndjson,.log,.md,application/json,text/csv,text/plain"
@@ -6335,6 +6342,20 @@
         initializeFileOpen();
 
         btnShare.onclick = shareURL;
+        const exportNameInput = document.getElementById("export-snapshot-name");
+        if (exportNameInput) {
+          exportNameInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              const panel = document.getElementById("extra-settings-panel");
+              if (panel) panel.style.display = "none";
+              shareURL();
+            } else if (e.key === "Escape") {
+              const panel = document.getElementById("extra-settings-panel");
+              if (panel) panel.style.display = "none";
+            }
+          });
+        }
         initializeResetDialog();
         
         // Import snapshot
@@ -7492,17 +7513,18 @@
           return;
         }
 
+        const nameInput = document.getElementById("export-snapshot-name");
+        const customName = nameInput ? nameInput.value.trim() : "";
+
         const btn = document.getElementById("btn-share");
-        const originalText = btn.textContent;
-        btn.textContent = '⏳ Processing...';
+        const labelEl = btn.querySelector(".btn-share-label") || btn;
+        const originalText = labelEl.textContent;
+        labelEl.textContent = '⏳ Processing...';
         btn.disabled = true;
 
         try {
           // Get all current settings
           const currentSettings = SettingsManager.loadAll();
-          
-          // Try to create compressed URL with settings
-          const shareableURL = URLManager.generateShareableURL(leftContent, rightContent);
 
           // A link carries the two panels and nothing else. With any other
           // branch around it would leave those out without saying so, so the
@@ -7511,31 +7533,40 @@
           const others = Object.keys(branches)
             .filter((id) => id !== activeBranches.left && id !== activeBranches.right).length;
 
-          // Check URL length (browser limit ~2000 chars)
-          if (others || shareableURL.length > 2000) {
-            await SnapshotHandler.createAndDownload(leftContent, rightContent, currentSettings, branches);
+          // Download a snapshot ZIP when the user supplied a custom filename,
+          // when extra branches exist, or when the content exceeds the ~2000-char URL limit.
+          const shareableURL = (customName || others)
+            ? null
+            : URLManager.generateShareableURL(leftContent, rightContent);
+
+          if (customName || others || shareableURL.length > 2000) {
+            const filename = await SnapshotHandler.createAndDownload(
+              leftContent, rightContent, currentSettings, branches, customName
+            );
 
             const n = Object.keys(branches).length;
-            showNotice('ok', others
-              ? `Snapshot downloaded with all ${n} branches. A link can only carry the two open panels.`
-              : 'Too large for a link, so a snapshot file was downloaded instead.');
-            btn.textContent = originalText;
+            showNotice('ok', customName
+              ? `Snapshot downloaded as ${filename}`
+              : others
+                ? `Snapshot downloaded with all ${n} branches. A link can only carry the two open panels.`
+                : 'Too large for a link, so a snapshot file was downloaded instead.');
+            labelEl.textContent = originalText;
             btn.disabled = false;
             return;
           }
 
           // Copy to clipboard
           await navigator.clipboard.writeText(shareableURL);
-          btn.textContent = '✓ Copied!';
+          labelEl.textContent = '✓ Copied!';
           updateStatus("Share URL with settings copied to clipboard");
 
           setTimeout(() => {
-            btn.textContent = originalText;
+            labelEl.textContent = originalText;
             btn.disabled = false;
           }, 2000);
         } catch (err) {
           updateStatus("Failed to create share URL: " + err.message);
-          btn.textContent = originalText;
+          labelEl.textContent = originalText;
           btn.disabled = false;
         }
       }
