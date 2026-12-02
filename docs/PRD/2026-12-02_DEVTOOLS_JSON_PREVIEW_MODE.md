@@ -9,7 +9,7 @@
 
 ## 1. Problem Statement & Inspiration
 
-When comparing complex, deeply nested JSON payloads (for example, API responses with nested objects such as `data → results → package_retrofit_incremental → annual_results → …`), reading raw formatted JSON text in both editor panels is visually heavy:
+When comparing complex, deeply nested JSON payloads (for example, API responses with nested objects such as `data → results → deployment_plan_incremental → summary_metrics → …`), reading raw formatted JSON text in both editor panels is visually heavy:
 - Thousands of lines of braces, quotes, commas, and boilerplate obscure the actual hierarchy.
 - Users must scroll extensively just to inspect one nested object or verify a handful of leaf values.
 
@@ -55,7 +55,7 @@ Provide a lightweight **`Preview` | `Response`** view switch in `v6/` so users c
 ### 4.1 Typography & Layout
 - **Compact monospace font:** `11.5px–12px` (`var(--font-mono)`), tight line-height (`~1.45`), clean fixed indentation per nesting level (`~14–16px`).
 - **Minimal punctuation:**
-  - No quotes around object keys (`cooling_eff_calc: 4.588`, not `"cooling_eff_calc": 4.588,`).
+  - No quotes around object keys (`throughput_ratio: 4.588`, not `"throughput_ratio": 4.588,`).
   - No trailing commas.
   - No separate closing `}` or `]` lines consuming vertical space.
 - **Empty containers:** Empty objects (`{}`) and empty arrays (`[]`) render inline without a toggle caret (e.g., `result_alternatives: {}`).
@@ -70,8 +70,8 @@ Provide a lightweight **`Preview` | `Response`** view switch in `v6/` so users c
 
 ### 4.3 Inline Collapsed Previews
 When an object or array is collapsed, show a single-line truncated preview right beside the key (matching Chrome DevTools):
-- Deeply nested object: `data: {,…}` or `package_retrofit: {,…}`
-- Shallow object with immediate properties: `annual_results: {cooling_eff_calc: 4.588, cooling_elec_gj: 6.365, …}`
+- Deeply nested object: `data: {,…}` or `deployment_plan: {,…}`
+- Shallow object with immediate properties: `summary_metrics: {throughput_ratio: 4.588, compute_units: 6.365, …}`
 - Array: `measures: [{assumptions: {…}}]` or `(240) […]` for larger arrays
 - Previews are strictly length-capped (e.g., max ~120 chars, computed lazily from the first few keys) so rendering collapsed rows is O(1).
 
@@ -85,7 +85,7 @@ When an object or array is collapsed, show a single-line truncated preview right
 | Caret & `{,…}` preview | Subdued gray | Subdued gray |
 
 ### 4.5 Comparison-Aware Enhancements
-- **Synchronized expand/collapse (toggleable, on by default):** Expanding `▸ results → ▸ annual_results` on Left automatically expands the matching path on Right so both trees stay aligned.
+- **Synchronized expand/collapse (toggleable, on by default):** Expanding `▸ results → ▸ summary_metrics` on Left automatically expands the matching path on Right so both trees stay aligned.
 - **Diff indicators:**
   - Changed leaf values receive subtle red/green (or diff accent) row tinting consistent with the main comparison theme.
   - Missing keys on one side are clearly indicated.

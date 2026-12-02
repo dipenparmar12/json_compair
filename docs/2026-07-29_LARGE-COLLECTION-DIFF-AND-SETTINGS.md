@@ -21,7 +21,7 @@ Measured independently of the app, so the expected answer was known before any f
 
 Per-field breakdown: `UUID` 2,000 · `ModelPath` 2,000 (`\` vs `/`) · `ProjectValue` 2,000
 (left-only) · `ModelMatchDistance` 173 · `BlockVolume` 102 · `Height` 70 ·
-`HVACHeatingDetail` 25.
+`PowerSpec` 25.
 
 ### Root cause
 
@@ -66,7 +66,7 @@ document small enough for its own diff to stay accurate.
    - `'id'`: `detectIdKey()` finds a field whose values are unique on *both* sides **and**
      overlap heavily between them. Uniqueness alone is not enough — here both sides have unique
      `UUID`s but every one was regenerated (0 % overlap, useless as an anchor), while
-     `ParcelNumberRaw` / `ATTOMId` / `PropertyAddressFull` overlap 100 %. Anchors are the
+     `ItemCode` / `CatalogId` / `WarehouseLabel` overlap 100 %. Anchors are the
      longest increasing subsequence over those ids (patience diff, O(n log n)).
    - `'lcs'`: exact LCS for small arrays, where it is optimal and cheap. Identity is not guessed
      below 4 items — on a handful of elements almost any field looks unique.

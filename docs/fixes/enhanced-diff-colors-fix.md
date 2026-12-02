@@ -62,14 +62,14 @@ CodeMirror 6's merge view generates this structure:
 <!-- Left side (deletions) -->
 <div class="cm-changedLine cm-line">
   <del class="cm-deletedLine">
-    "favor_hp": <span class="cm-changedText">10</span>
+    "priority_flag": <span class="cm-changedText">10</span>
   </del>
 </div>
 
 <!-- Right side (insertions) -->
 <div class="cm-changedLine cm-line">
   <ins class="cm-insertedLine">
-    "favor_hp": <span class="cm-changedText">201</span>
+    "priority_flag": <span class="cm-changedText">201</span>
   </ins>
 </div>
 ```

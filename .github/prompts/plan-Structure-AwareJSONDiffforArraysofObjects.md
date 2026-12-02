@@ -69,7 +69,7 @@ Transform the text-based diff into a semantic, object-aware diff engine that det
     { changeType: 'removed', index: 2, object: {...}, lineRange: [30, 45] },
     { changeType: 'modified', leftIndex: 0, rightIndex: 0, 
       fieldChanges: [
-        { field: 'city_name', oldValue: 'Petaluma', newValue: 'Sacramento' }
+        { field: 'city_name', oldValue: 'Northport', newValue: 'Clearwater' }
       ], 
       lineRange: [1, 15] 
     }
@@ -157,7 +157,7 @@ const modifiedField = Decoration.mark({ class: 'semantic-field-changed' });
 
 #### TC1: Array Addition
 **Input:** semantic_diff_test_data.json → `arrayAddition`
-**Expected:** Sacramento object marked as `added` (green background, `+` gutter)
+**Expected:** Clearwater object marked as `added` (green background, `+` gutter)
 
 #### TC2: Array Removal
 **Input:** semantic_diff_test_data.json → `arrayRemoval`
@@ -165,7 +165,7 @@ const modifiedField = Decoration.mark({ class: 'semantic-field-changed' });
 
 #### TC3: Object Modification (Field-Level)
 **Input:** test_case_objects
-**Expected:** Only 5 fields highlighted: `delta_elec_utilitybill`, `delta_solar_gj_displaced`, `delta_solar_utilitybill_displaced`, `delta_total_utilitybill`, `elec_gj`, `elec_utilitybill`, `from.furnace_eff`
+**Expected:** Only 5 fields highlighted: `delta_compute_bill`, `delta_cache_gb_offset`, `delta_cache_bill_offset`, `delta_total_bill`, `compute_units`, `compute_bill`, `baseline.worker_ratio`
 
 #### TC4: Mixed Changes
 **Input:** semantic_diff_test_data.json → `mixedChanges`

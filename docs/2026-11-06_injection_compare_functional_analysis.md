@@ -412,13 +412,13 @@ To prevent layering defects and clipping, the existing UI enforces a strict stac
 
 ### Figure 15: Large Dataset Comparison (119 Records × 34 Columns)
 ![Large Dataset Comparison](C:/Users/dipen/.gemini/antigravity-cli/brain/9db0a9c5-cc94-4094-a8e1-548a03e59174/screenshots/15_large_csv_pager_and_status.png)
-*Explanation:* Real comparison of the parcel regression dataset (`assessor__attom` vs `lb-parcels`). The status pill reports exact structural metrics (`119 changed of 119 items • 238 field changes`).
+*Explanation:* Real comparison of the catalog regression dataset (`catalog_snapshot_a` vs `catalog_snapshot_b`). The status pill reports exact structural metrics (`119 changed of 119 items • 238 field changes`).
 
 ---
 
 ### Figure 16: Large Dataset Details Slide-Over & 34-Column Field Histogram
 ![Large Dataset Details Panel](C:/Users/dipen/.gemini/antigravity-cli/brain/9db0a9c5-cc94-4094-a8e1-548a03e59174/screenshots/16_large_csv_details_panel.png)
-*Explanation:* The `#diff-details` slide-over on the large dataset. Displays collection metadata (`119 items in root array matched on ATTOMId`), the interactive field histogram ranking all 34 parcel columns by frequency of change (e.g., `HVACCoolingDetail`, `AreaBuilding`, `StatusOwnerOccupiedFlag`), and a clickable item list.
+*Explanation:* The `#diff-details` slide-over on the large dataset. Displays collection metadata (`119 items in root array matched on CatalogId`), the interactive field histogram ranking all 34 parcel columns by frequency of change (e.g., `CoolingSpec`, `AreaBuilding`, `StatusOwnerOccupiedFlag`), and a clickable item list.
 
 ---
 

@@ -76,26 +76,26 @@ We’ll use:
 [LEFT]                            [RIGHT]
 ─────────────────────────────────── ───────────────────────────────────
 1  {                                1  {
-2  "answers_blue_badge": {},        2  "answers_blue_badge": {},
-3  "answers_green_badge": {},       3+ [GREEN]"answers_green_badge": {
-4- [RED]"answers_merged": {},       4+ [GREEN]  "cooling": "cooling-ac-conventional",
-                                     5+ [GREEN]  "heating": "heating-furnace-natgas",
+2  "tier_alpha_flags": {},        2  "tier_alpha_flags": {},
+3  "tier_beta_flags": {},       3+ [GREEN]"tier_beta_flags": {
+4- [RED]"merged_flags": {},       4+ [GREEN]  "cooling": "standard-fan",
+                                     5+ [GREEN]  "heating": "ceramic-array",
                                      6+ [GREEN]  "version": 3,
-                                     7+ [GREEN]  "waterheater": "wh-tank-natgas"
+                                     7+ [GREEN]  "waterheater": "tank-standard"
                                      8+ [GREEN]},
-                                     9+ [GREEN]"answers_merged": {
-10+ [GREEN]  "cooling": "cooling-ac-conventional",
-11+ [GREEN]  "heating": "heating-furnace-natgas",
+                                     9+ [GREEN]"merged_flags": {
+10+ [GREEN]  "cooling": "standard-fan",
+11+ [GREEN]  "heating": "ceramic-array",
 12+ [GREEN]  "version": 3,
-13+ [GREEN]  "waterheater": "wh-tank-natgas"
+13+ [GREEN]  "waterheater": "tank-standard"
 14+ [GREEN]},
-                                     15  "base_bldg_desc": {
-                                     16    "AC installed kbtuh": 21,098,
+                                     15  "base_spec": {
+                                     16    "rated_output_kw": 21,098,
 
 (empty)                             (empty)
 
-5   "base_bldg_desc": {             5   "base_bldg_desc": {
-6     "AC installed kbtuh": 21,098,  6     "AC installed kbtuh": 21,098,
+5   "base_spec": {             5   "base_spec": {
+6     "rated_output_kw": 21,098,  6     "rated_output_kw": 21,098,
 ```
 
 > 💡 Note: In real UIs, the empty space on the left for lines 4–14 would be visually represented as a grayed-out or striped area — showing “nothing here” while keeping vertical alignment with the right side.
@@ -106,9 +106,9 @@ We’ll use:
 ## 🧠 How It Works Step-by-Step
 
 1. **Line 1–2**: Same on both sides → displayed normally.
-2. **Line 3**: Same key `"answers_green_badge"` — but on the right, it now has *content inside* → so left shows just `{}`, right shows full object.
-3. **Line 4 (Left)**: `"answers_merged": {}` is **removed** → shown in red, marked with `-`.
-4. **Lines 4–14 (Right)**: New content added under `"answers_green_badge"` and `"answers_merged"` → shown in green, marked with `+`.
+2. **Line 3**: Same key `"tier_beta_flags"` — but on the right, it now has *content inside* → so left shows just `{}`, right shows full object.
+3. **Line 4 (Left)**: `"merged_flags": {}` is **removed** → shown in red, marked with `-`.
+4. **Lines 4–14 (Right)**: New content added under `"tier_beta_flags"` and `"merged_flags"` → shown in green, marked with `+`.
 5. **Empty Block (Left)**: Since those new lines don’t exist on the left, the left side shows nothing — just whitespace or striped placeholder — to keep alignment.
 6. **Lines 5 onward**: Both sides match again → displayed normally.
 

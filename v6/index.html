@@ -4313,7 +4313,7 @@
          Measured on 300 KB pages:
 
            dataset 6  (2 % of lines differ) →    0.3 s
-           attom/parcels (8 % differ)       →   12-20 s   ← locks the tab
+           catalog_snapshot (8 % differ)    →   12-20 s   ← locks the tab
            disjoint records (64 % differ)   →   bails out, one chunk, no diff
 
          A single budget cannot serve all three, and guessing from the line-diff
@@ -4331,7 +4331,7 @@
          exactly (256 records → 256 chunks, 32 → 32), so a smaller page means
          fewer records per page, never a coarser diff. The user pages through.
 
-         Result: attom/parcels 12,574 ms → ~400 ms with real field-level chunks
+         Result: catalog_snapshot 12,574 ms → ~400 ms with real field-level chunks
          instead of a frozen tab. */
       const DIFF_TARGET_MS = 400;      // budget for ONE synchronous CM6 diff
       const PROBE_BUDGET = 24000;      // chars rendered for the measurement (~18 KB/side)

@@ -640,8 +640,8 @@
      ------------------------------------------------------------------
      similarity() is a mean over the UNION of keys, which is right for a
      record that was edited and wrong for one whose schema drifted. Measured
-     on a homefacts export (docs/test-cases-example/json-compare-snapshot-*):
-     one record per side, the same UUID and ParcelNumberRaw, 2,206 keys on the
+     on a wide catalog export:
+     one record per side, the same UUID and ItemCode, 2,206 keys on the
      left, 5,229 on the right, 443 shared → similarity 0.03. The pair was
      never made, so the whole comparison rendered as "1 removed, 1 added,
      0 field changes" — two unrelated blocks side by side, no key aligned
@@ -815,9 +815,9 @@
 
   // Find a key usable as a record identity: unique on both sides AND with a
   // high value overlap between them. Uniqueness alone is not enough — in a
-  // homefacts export both sides have unique UUIDs, but every UUID was
+  // wide catalog export both sides have unique UUIDs, but every UUID was
   // regenerated, so UUID overlaps 0% and is useless as an anchor while
-  // ATTOMId / ParcelNumber overlap 100%.
+  // CatalogId / ItemCode overlap 100%.
   function detectIdKey(a, b) {
     var n = a.length, m = b.length;
     if (!n || !m || !isPlainObject(a[0]) || !isPlainObject(b[0])) return null;

@@ -38,3 +38,6 @@ todo.md
 
 
 /.claude/launch.json
+
+# Local private archive of original business datasets (never commit)
+.private-archive/

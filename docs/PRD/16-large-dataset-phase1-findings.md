@@ -240,8 +240,8 @@ Listed by path only; file contents were not copied into this document. "Evidence
 
 | Path | Size | Added by | Evidence |
 |---|---|---|---|
-| `docs/test-cases-example/bwoser-tabs-freezed-on-this-data/assessor__attom_2026-07-28.csv` | 1.0 MB | `5e43b18` 2026-07-28 "docs: demo large dataset" | property assessor export (named as real data in `CLAUDE.MD`) |
-| `docs/test-cases-example/bwoser-tabs-freezed-on-this-data/lb-parcels.csv` | 1.6 MB | `5e43b18` | parcel export, same source |
+| `docs/test-cases-example/bwoser-tabs-freezed-on-this-data/catalog_snapshot_a.csv` | 1.0 MB | `5e43b18` 2026-07-28 "docs: demo large dataset" | property assessor export (named as real data in `CLAUDE.MD`) |
+| `docs/test-cases-example/bwoser-tabs-freezed-on-this-data/catalog_snapshot_b.csv` | 1.6 MB | `5e43b18` | catalog export, same source |
 | `tests/projects.json`, `tests/projects_cln.csv` | 6 KB, 3 KB | `719a382` 2025-11-12 | project list; owner to confirm whether real |
 | `tests/test_case_objects/branches.json` (14 KB) and the other `tests/test_case_*` files | small | `35066ab`, `e7220a1` 2025-11-26 | exported snapshots; owner to confirm |
 | `_archive/json_compair 3.zip` (108 KB) | | `bbad941` 2025-01-31 | archive of an old copy; contents not inspected |

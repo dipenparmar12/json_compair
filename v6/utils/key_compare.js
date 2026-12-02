@@ -352,8 +352,8 @@
     return '';
   }
 
-  // CSV cell: strings as-is (so a spreadsheet shows SACRAMENTO, not
-  // "SACRAMENTO"), everything else as JSON. `missing_on` and `note` resolve the
+  // CSV cell: strings as-is (so a spreadsheet shows NORTHPORT, not
+  // "NORTHPORT"), everything else as JSON. `missing_on` and `note` resolve the
   // ambiguities that leaves — missing vs "", null vs "null".
   function csvValue(v) {
     if (v === undefined) return '';

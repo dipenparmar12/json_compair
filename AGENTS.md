@@ -1091,9 +1091,9 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 30. Settings → Highlight style → Values: a record with several edited values shows only those
     values marked, property names and line backgrounds plain; whole added/removed lines still
     filled. Outline: no fills, dashed left / solid right outlines, edge bar on whole lines
-31. A record whose value is a Python dict string (`"{'summer': {'on peak': 538.911}, …}"`) on
+31. A record whose value is a Python dict string (`"{'q1': {'tier_high': 538.911}, …}"`) on
     both sides, one number different — the panes show nested keys and exactly that one line
-    differs; Keys lists `["…"].scen_elec_kwh.summer["on peak"]`; a reload / Export still holds
+    differs; Keys lists `["…"].monthly_usage.q1["tier_high"]`; a reload / Export still holds
     the original string; Settings → *Read JSON inside strings* off brings the string back.
     `"{not json}"` stays a string
 32. Leave a > 1 MB comparison and reload — the toolbar responds at once, the panels are empty
@@ -1455,7 +1455,7 @@ re-diffs anything.
 
 ### 14. JSON stored as text — `expand` in json_align (Settings → *Read JSON inside strings*, default on)
 - **Why:** exports often hold a structure as a STRING — stringified JSON, or a Python dict repr
-  (`"{'base_elec_kwh': {'summer': {'on peak': 1043.889}}, 'region': '9'}"`). Compared as text it
+  (`"{'monthly_usage': {'q1': {'tier_high': 1043.889}}, 'region': '9'}"`). Compared as text it
   is one ~900-character changed line; nobody can see which of its 40 numbers moved.
 - **What:** with `opts.expand`, `parsePair()` / `prepareAsync()` run `expandEmbedded()` on both
   parsed values, replacing such strings with the parsed structure (recursively — a structure
@@ -1505,8 +1505,8 @@ re-diffs anything.
 1. **`matchArray()` pairs records itself.** In preference order:
    - `'id'` — an **identity key** detected by `detectIdKey()`: a field whose values are unique on
      *both* sides **and** largely overlap between them. Uniqueness alone is not enough — in a
-     homefacts export both sides have unique `UUID`s but every one was regenerated (0% overlap,
-     useless), while `ParcelNumberRaw`/`ATTOMId` overlap 100%. Anchors are then the
+     catalog export both sides have unique `UUID`s but every one was regenerated (0% overlap,
+     useless), while `ItemCode`/`CatalogId` overlap 100%. Anchors are then the
      **longest increasing subsequence** over those ids (patience diff, O(n log n)).
    - `'lcs'` — exact LCS for small arrays (`n*m <= MAX_LCS_CELLS`), where it is optimal and cheap.
      Identity is *not* guessed below `ID_MIN_ITEMS` (4) — on a handful of elements almost any
@@ -1527,7 +1527,7 @@ re-diffs anything.
    costs a field diff; guessing "same" invents field changes *and* produces undiffable text, so the
    bar is deliberately set high. Dataset 8 now reports `8,000 removed, 70,752 added, 0 field
    changes · no records in common`, rendered as clean whole-record add/remove blocks. Datasets 6,
-   the attom/parcels pair and all six curated examples are byte-identical before/after.
+   the catalog_snapshot pair and all six curated examples are byte-identical before/after.
 2. **`buildModel()` computes the item + field diff directly** — `{status, changed[], onlyA[],
    onlyB[]}` per item plus totals and a field histogram. Exact at any size; this is what the UI
    reports and lists.
@@ -1548,7 +1548,7 @@ re-diffs anything.
 - **The page size is MEASURED, not fixed (`calibrateRenderBudget` / `renderWindow`, index.html).**
   A fixed character budget is the wrong unit, because CM6's diff is O((N+M)·D) and D varies
   enormously between datasets. Measured on ~300 KB pages: dataset 6 (2 % of lines differ) 0.3 s;
-  attom/parcels (8 % differ) **12–20 s**, a locked tab; disjoint records (64 % differ) gives up
+  catalog_snapshot (8 % differ) **12–20 s**, a locked tab; disjoint records (64 % differ) gives up
   entirely. Nor can it be predicted from the line-diff ratio — 4× the ratio cost 70× the time.
   So: render a small **probe** page (`PROBE_BUDGET`, 24k chars), run CM6's own exported `diff` on
   it, and scale the real page so the predicted cost lands near `DIFF_TARGET_MS` (400 ms). Cost
@@ -1562,7 +1562,7 @@ re-diffs anything.
     mostly-different page the cost curve is not even monotonic — measured 60 → 102 → 6 → 22 → 1 ms
     as the page grew. Extrapolating through that is meaningless, so those pages take one small step
     up instead.
-  - Result: attom/parcels **12,574 ms → ~400 ms** with real field-level chunks; worst synchronous
+  - Result: catalog_snapshot **12,574 ms → ~400 ms** with real field-level chunks; worst synchronous
     CM6 cost across all regression datasets ~400 ms, stable across runs.
   - A dissimilar page still hits the `MYERS_MAX_DIFF_RATIO` cap and comes back as one chunk. That
     is deliberate: at ~100 % differing lines every line is marked changed either way, so 1 vs 108
@@ -1608,7 +1608,7 @@ re-diffs anything.
   those rows were never compared at all. Rendering is now bounded by the record window, so this
   only needs to bound parse + memory.
 - **Measured** on the 2,000 × 158 pair (~19.7 MB pretty): model in ~0.4 s; 2,000 items,
-  6,370 field changes, matched on `ParcelNumberRaw`; rendered page ~300 KB/side; CM6 returns
+  6,370 field changes, matched on `ItemCode`; rendered page ~300 KB/side; CM6 returns
   ~196 real chunks touching ~2 % of the rendered lines, in ~0.24 s — instead of 1 chunk
   covering everything. Page turns ~0.25 s. Same numbers for the `{meta, data:[…]}` envelope
   (197 chunks) and for a 60-record pretty render (190). Regression data:
