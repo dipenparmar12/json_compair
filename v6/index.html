@@ -528,7 +528,14 @@
                    selected at once fill left and right. -->
               <button id="btn-open-file" class="dropdown-item"><svg class="i"><use href="#i-folder"/></svg>Open file(s)… <span class="dropdown-hint">1 or 2</span></button>
               <button id="btn-import" class="dropdown-item"><svg class="i"><use href="#i-import"/></svg>Import snapshot</button>
-              <button id="btn-share" class="dropdown-item"><svg class="i"><use href="#i-share"/></svg>Export / Share</button>
+              <div class="dropdown-share-group">
+                <button id="btn-share" class="dropdown-item"><svg class="i"><use href="#i-share"/></svg><span class="btn-share-label">Export / Share</span></button>
+                <input type="text" id="export-snapshot-name" class="dropdown-input"
+                       placeholder="Snapshot name (optional)"
+                       aria-label="Snapshot name (optional)"
+                       title="Optional name for exported snapshot: json-compare-snapshot-<name>-YYYY-MM-DD-MM-SS.zip"
+                       autocomplete="off" spellcheck="false" />
+              </div>
               <button id="btn-reset-all" class="dropdown-item dropdown-item-danger" title="Choose what to clear: panel content, branches, comparison rules, app settings"><svg class="i"><use href="#i-trash"/></svg>Reset…</button>
               <input type="file" id="file-open" multiple
                      accept=".json,.csv,.tsv,.txt,.ndjson,.log,.md,application/json,text/csv,text/plain"
@@ -812,15 +819,19 @@
         </div>
       </div>
 
-      <!-- Footer with version info -->
+      <!-- Footer with version info and per-panel export slots -->
       <div class="app-footer">
-        <span>CodeMirror 6 (Modern)</span>
-        <span class="footer-sep">|</span>
-        <a href="../index.html">← Version Selector</a>
-        <span class="footer-sep">|</span>
-        <a href="../v5/index.html">Switch to v5 (Legacy)</a>
-        <span class="footer-sep">|</span>
-        <a href="https://ira-tech.in/" title="IRA TECH, the software company behind JSON Compare">Built by IRA TECH</a>
+        <div class="app-footer-slot app-footer-left" id="footer-export-left"></div>
+        <div class="app-footer-center">
+          <span>CodeMirror 6 (Modern)</span>
+          <span class="footer-sep">|</span>
+          <a href="../index.html">← Version Selector</a>
+          <span class="footer-sep">|</span>
+          <a href="../v5/index.html">Switch to v5 (Legacy)</a>
+          <span class="footer-sep">|</span>
+          <a href="https://ira-tech.in/" title="IRA TECH, the software company behind JSON Compare">Built by IRA TECH</a>
+        </div>
+        <div class="app-footer-slot app-footer-right" id="footer-export-right"></div>
       </div>
     </div>
 
@@ -4764,6 +4775,7 @@
           try {
             await navigator.clipboard.writeText(text);
             copyBtn.textContent = '✓ Copied';
+            showNotice('ok', formatCopyNotice(`${sideName(side)} panel`, text), { timeout: 2200, key: 'ctx-copy' });
             setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1500);
           } catch (err) {
             updateStatus('Failed to copy: ' + err.message);
@@ -4798,10 +4810,22 @@
           // persists) its real values. Restoring the side we are about to blank
           // would just be a wasted multi-MB dispatch. Either way the snapshot is
           // dropped, so it can't resurrect the cleared side on the next save.
+          // Blank this pane FIRST, then restore the other. Restoring first wrote
+          // the survivor's whole document while this pane still held its page,
+          // so CM6 re-diffed the full pair: 1.55 s of a 1.75 s click at ~3 MB a
+          // side (issue #26). Against an empty pane that diff is trivial. The
+          // guard keeps the autosave listener from dropping _ignorePristine
+          // before restoreIgnorePristine() reads it.
+          _blockAligning = true;
+          try {
+            editor.dispatch({
+              changes: { from: 0, to: editor.state.doc.length, insert: "" }
+            });
+          } finally {
+            _blockAligning = false;
+          }
           restoreIgnorePristine(side === 'left' ? 'right' : 'left');
-          editor.dispatch({
-            changes: { from: 0, to: editor.state.doc.length, insert: "" }
-          });
+          lastRawCsv[side] = null;    // the cleared side's CSV sample, kept for "Convert all" (issue #10)
 
           // Persist the cleared state right away instead of waiting for the
           // debounced autosave — a refresh inside that window used to bring
@@ -4851,13 +4875,17 @@
         paneElement.style.position = 'relative';
         paneElement.appendChild(controls);
 
-        // Bottom bar: branch tabs on the left, this panel's file actions on the
-        // right — CSV→JSON / JSON→CSV / Export (unchanged, just re-homed) and
-        // the show/hide-tabs toggle, which stays put in both modes.
+        // Bottom bar: branch tabs on the left, this panel's conversion actions
+        // and show/hide-tabs toggle on the right. Per-panel Export lives in the
+        // app footer below, revealed on panel/footer hover to keep tabs uncluttered.
         const footer = addPaneFooter(paneElement, side);
         addCSVConversionButton(footer.actions, side);
         addJSONToCSVButton(footer.actions, side);
-        addExportDropdown(footer.actions, side);
+        const exportSlot = document.getElementById(`footer-export-${side}`);
+        if (exportSlot) {
+          exportSlot.textContent = '';
+          addExportDropdown(exportSlot, side, paneElement);
+        }
         footer.actions.appendChild(createTabsToggle());
         applyBranchTabsVisibility();
 
@@ -5226,16 +5254,18 @@
         return next ? next.id : mainBranchOf(side);
       }
 
-      async function requestDeleteBranch(side, branchId, anchor) {
+      async function requestDeleteBranch(side, branchId, anchor, confirmTrigger = null) {
         if (isMainBranch(branchId)) return;
         const dirty = activeBranches[side] === branchId && branchModified[side];
+        const repeatHint = confirmTrigger ? ' Click Delete or × again to confirm.' : '';
         const ok = await confirmPopover(anchor, {
           title: `Delete “${branchName(branchId)}”?`,
-          message: dirty
+          message: (dirty
             ? 'The branch and the unsaved changes in this panel will be removed.'
-            : 'The branch and its saved content will be removed.',
+            : 'The branch and its saved content will be removed.') + repeatHint,
           confirmLabel: 'Delete',
-          danger: true
+          danger: true,
+          confirmTrigger
         });
         if (ok) await deleteBranchById(branchId, side);
       }
@@ -5456,7 +5486,7 @@
       // Anchored to the tab rather than a browser confirm(): it stays next to
       // what is being deleted and does not block the page.
       let _confirmPop = null;
-      function confirmPopover(anchor, { title, message, confirmLabel = 'OK', altLabel = '', danger = false }) {
+      function confirmPopover(anchor, { title, message, confirmLabel = 'OK', altLabel = '', danger = false, confirmTrigger = null }) {
         if (_confirmPop) _confirmPop.cancel();
         return new Promise((resolve) => {
           const pop = document.createElement('div');
@@ -5508,19 +5538,33 @@
           pop.style.top = Math.max(8, top) + 'px';
           pop.style.left = left + 'px';
 
+          if (confirmTrigger) confirmTrigger.classList.add('is-armed');
           const prevFocus = document.activeElement;
           const finish = (value) => {
             if (!pop.isConnected) return;
             pop.remove();
+            if (confirmTrigger) confirmTrigger.classList.remove('is-armed');
             _confirmPop = null;
             document.removeEventListener('mousedown', onDown, true);
+            document.removeEventListener('click', onTriggerClick, true);
             document.removeEventListener('keydown', onKey, true);
             window.removeEventListener('resize', onCancel);
             if (prevFocus && prevFocus.isConnected && prevFocus.focus) prevFocus.focus({ preventScroll: true });
             resolve(value);
           };
           const onCancel = () => finish(false);
-          const onDown = (e) => { if (!pop.contains(e.target)) finish(false); };
+          const onDown = (e) => {
+            if (pop.contains(e.target)) return;
+            if (confirmTrigger && confirmTrigger.contains(e.target)) return;
+            finish(false);
+          };
+          const onTriggerClick = (e) => {
+            if (confirmTrigger && confirmTrigger.contains(e.target)) {
+              e.preventDefault();
+              e.stopPropagation();
+              finish(true);
+            }
+          };
           const onKey = (e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
@@ -5538,6 +5582,7 @@
           yes.onclick = () => finish(true);
           if (alt) alt.onclick = () => finish('alt');
           document.addEventListener('mousedown', onDown, true);
+          if (confirmTrigger) document.addEventListener('click', onTriggerClick, true);
           document.addEventListener('keydown', onKey, true);
           window.addEventListener('resize', onCancel);
           _confirmPop = { cancel: onCancel };
@@ -5664,9 +5709,10 @@
           const tab = e.target.closest('.branch-tab');
           if (!tab || e.target.closest('.inline-rename')) return;
           const id = tab.dataset.branchId;
-          if (e.target.closest('.branch-tab-close')) {
+          const closeBtn = e.target.closest('.branch-tab-close');
+          if (closeBtn) {
             e.stopPropagation();
-            requestDeleteBranch(side, id, tab);
+            requestDeleteBranch(side, id, tab, closeBtn);
             return;
           }
           if (e.target.closest('.branch-tab-status[data-state="unsaved"]')) {
@@ -5782,26 +5828,53 @@
         dropdown.id = `branch-dropdown-${side}`;
         dropdown.style.display = 'none';
 
+        let closeTimer = null;
+        let onOutside = null;
+        const cancelClose = () => {
+          if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+        };
         const close = () => {
+          cancelClose();
           dropdown.style.display = 'none';
           btn.setAttribute('aria-expanded', 'false');
+          if (onOutside) {
+            document.removeEventListener('click', onOutside);
+            onOutside = null;
+          }
         };
-
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const open = dropdown.style.display !== 'none';
+        const open = () => {
+          cancelClose();
+          if (dropdown.style.display !== 'none') return;
           closeMenus(null);            // one menu at a time, toolbar menus included
-          if (open) return;
           populateBranchDropdown(side, dropdown, close);
           dropdown.style.display = 'block';
           btn.setAttribute('aria-expanded', 'true');
-          const onOutside = (ev) => {
-            if (!container.contains(ev.target)) {
-              close();
-              document.removeEventListener('click', onOutside);
-            }
+          onOutside = (ev) => {
+            if (!container.contains(ev.target)) close();
           };
-          setTimeout(() => document.addEventListener('click', onOutside), 0);
+          setTimeout(() => {
+            if (onOutside) document.addEventListener('click', onOutside);
+          }, 0);
+        };
+        const scheduleClose = () => {
+          cancelClose();
+          // Keep open while renaming a branch inline inside the dropdown.
+          if (dropdown.querySelector('.inline-rename')) return;
+          closeTimer = setTimeout(close, 180);
+        };
+
+        container.addEventListener('mouseenter', open);
+        container.addEventListener('mouseleave', scheduleClose);
+
+        // Keep click/keyboard accessible for touch devices and keyboard users.
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          if (dropdown.style.display === 'none') {
+            open();
+          } else if (e.detail === 0) {
+            // Keyboard Enter/Space toggles cleanly.
+            close();
+          }
         };
 
         container.append(btn, dropdown);
@@ -5817,10 +5890,29 @@
 
         const header = document.createElement('div');
         header.className = 'branch-dropdown-section-header';
+        const headerTitle = document.createElement('span');
+        headerTitle.className = 'branch-dropdown-section-title';
         const pin = document.createElement('span');
         pin.className = 'section-icon';
         pin.textContent = '📌';
-        header.append(pin, ` ${sideName(side)} Panel Branches`);
+        headerTitle.append(pin, ` ${sideName(side)} Panel Branches`);
+        const hasExtraBranches = window.BranchManager.listBranches().some((b) => !isMainBranch(b.id));
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'branch-reset-icon-btn';
+        resetBtn.innerHTML = '<svg class="i"><use href="#i-trash"/></svg>';
+        resetBtn.disabled = !hasExtraBranches;
+        resetBtn.title = hasExtraBranches
+          ? 'Reset all branches (delete all extra branches)'
+          : 'No extra branches to reset';
+        resetBtn.setAttribute('aria-label', 'Reset all branches');
+        resetBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (!hasExtraBranches) return;
+          close();
+          resetAllBranches(side);
+        };
+        header.append(headerTitle, resetBtn);
         dropdown.appendChild(header);
 
         const branches = window.BranchManager.listBranches(side);
@@ -5900,7 +5992,6 @@
           dropdown.appendChild(el);
         };
         item('➕', 'New Empty Branch', 'Create a new branch with empty content', () => createNewBranch(side));
-        item('🔄', 'Reset All Branches', 'Delete all branches and restore fresh state', () => resetAllBranches(side), 'branch-delete');
 
         const total = window.BranchManager.listBranches().length;
         const info = document.createElement('div');
@@ -6050,38 +6141,46 @@
         paneElement.appendChild(convertBtn);
       }
       
-      // Add export dropdown button at bottom of pane
-      function addExportDropdown(paneElement, side) {
+      // Add export dropdown button in the app footer (revealed on panel/footer hover)
+      function addExportDropdown(hostElement, side, paneElement) {
         const container = document.createElement('div');
         container.className = `export-dropdown-container export-dropdown-${side}`;
         
         const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
         exportBtn.className = 'export-dropdown-btn';
         exportBtn.textContent = '📥 Export';
-        exportBtn.title = 'Export content as file';
+        exportBtn.title = `Export ${side} panel content as file`;
         
         const dropdown = document.createElement('div');
         dropdown.className = 'export-dropdown-menu';
         dropdown.style.display = 'none';
+
+        const closeDropdown = () => {
+          dropdown.style.display = 'none';
+          container.classList.remove('is-open');
+        };
         
         // Export as JSON option
         const exportJSON = document.createElement('button');
+        exportJSON.type = 'button';
         exportJSON.className = 'export-dropdown-item';
         exportJSON.textContent = '📋 Export as JSON';
         exportJSON.onclick = (e) => {
           e.stopPropagation();
           exportPanelContent(side, 'json');
-          dropdown.style.display = 'none';
+          closeDropdown();
         };
         
         // Export as CSV option
         const exportCSV = document.createElement('button');
+        exportCSV.type = 'button';
         exportCSV.className = 'export-dropdown-item';
         exportCSV.textContent = '📊 Export as CSV';
         exportCSV.onclick = (e) => {
           e.stopPropagation();
           exportPanelContent(side, 'csv');
-          dropdown.style.display = 'none';
+          closeDropdown();
         };
         
         dropdown.appendChild(exportJSON);
@@ -6092,20 +6191,48 @@
           e.stopPropagation();
           const isOpen = dropdown.style.display === 'block';
           // Close all other dropdowns first
-          document.querySelectorAll('.export-dropdown-menu').forEach(d => d.style.display = 'none');
-          dropdown.style.display = isOpen ? 'none' : 'block';
+          document.querySelectorAll('.export-dropdown-container').forEach((c) => {
+            c.classList.remove('is-open');
+            const m = c.querySelector('.export-dropdown-menu');
+            if (m) m.style.display = 'none';
+          });
+          if (!isOpen) {
+            dropdown.style.display = 'block';
+            container.classList.add('is-open');
+          }
         };
         
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
           if (!container.contains(e.target)) {
-            dropdown.style.display = 'none';
+            closeDropdown();
           }
         });
+
+        // Reveal in the footer whenever the corresponding panel is hovered
+        // (with a brief grace window so moving the pointer down to click it stays smooth).
+        if (paneElement) {
+          let hideTimer = null;
+          const showOnHover = () => {
+            if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+            container.classList.add('is-pane-hovered');
+          };
+          const scheduleHide = () => {
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => {
+              container.classList.remove('is-pane-hovered');
+              hideTimer = null;
+            }, 220);
+          };
+          paneElement.addEventListener('mouseenter', showOnHover);
+          paneElement.addEventListener('mouseleave', scheduleHide);
+          container.addEventListener('mouseenter', showOnHover);
+          container.addEventListener('mouseleave', scheduleHide);
+        }
         
         container.appendChild(exportBtn);
         container.appendChild(dropdown);
-        paneElement.appendChild(container);
+        hostElement.appendChild(container);
       }
       
       // Export panel content as JSON or CSV file
@@ -6326,6 +6453,20 @@
         initializeFileOpen();
 
         btnShare.onclick = shareURL;
+        const exportNameInput = document.getElementById("export-snapshot-name");
+        if (exportNameInput) {
+          exportNameInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              const panel = document.getElementById("extra-settings-panel");
+              if (panel) panel.style.display = "none";
+              shareURL();
+            } else if (e.key === "Escape") {
+              const panel = document.getElementById("extra-settings-panel");
+              if (panel) panel.style.display = "none";
+            }
+          });
+        }
         initializeResetDialog();
         
         // Import snapshot
@@ -7483,17 +7624,18 @@
           return;
         }
 
+        const nameInput = document.getElementById("export-snapshot-name");
+        const customName = nameInput ? nameInput.value.trim() : "";
+
         const btn = document.getElementById("btn-share");
-        const originalText = btn.textContent;
-        btn.textContent = '⏳ Processing...';
+        const labelEl = btn.querySelector(".btn-share-label") || btn;
+        const originalText = labelEl.textContent;
+        labelEl.textContent = '⏳ Processing...';
         btn.disabled = true;
 
         try {
           // Get all current settings
           const currentSettings = SettingsManager.loadAll();
-          
-          // Try to create compressed URL with settings
-          const shareableURL = URLManager.generateShareableURL(leftContent, rightContent);
 
           // A link carries the two panels and nothing else. With any other
           // branch around it would leave those out without saying so, so the
@@ -7502,31 +7644,40 @@
           const others = Object.keys(branches)
             .filter((id) => id !== activeBranches.left && id !== activeBranches.right).length;
 
-          // Check URL length (browser limit ~2000 chars)
-          if (others || shareableURL.length > 2000) {
-            await SnapshotHandler.createAndDownload(leftContent, rightContent, currentSettings, branches);
+          // Download a snapshot ZIP when the user supplied a custom filename,
+          // when extra branches exist, or when the content exceeds the ~2000-char URL limit.
+          const shareableURL = (customName || others)
+            ? null
+            : URLManager.generateShareableURL(leftContent, rightContent);
+
+          if (customName || others || shareableURL.length > 2000) {
+            const filename = await SnapshotHandler.createAndDownload(
+              leftContent, rightContent, currentSettings, branches, customName
+            );
 
             const n = Object.keys(branches).length;
-            showNotice('ok', others
-              ? `Snapshot downloaded with all ${n} branches. A link can only carry the two open panels.`
-              : 'Too large for a link, so a snapshot file was downloaded instead.');
-            btn.textContent = originalText;
+            showNotice('ok', customName
+              ? `Snapshot downloaded as ${filename}`
+              : others
+                ? `Snapshot downloaded with all ${n} branches. A link can only carry the two open panels.`
+                : 'Too large for a link, so a snapshot file was downloaded instead.');
+            labelEl.textContent = originalText;
             btn.disabled = false;
             return;
           }
 
           // Copy to clipboard
           await navigator.clipboard.writeText(shareableURL);
-          btn.textContent = '✓ Copied!';
+          labelEl.textContent = '✓ Copied!';
           updateStatus("Share URL with settings copied to clipboard");
 
           setTimeout(() => {
-            btn.textContent = originalText;
+            labelEl.textContent = originalText;
             btn.disabled = false;
           }, 2000);
         } catch (err) {
           updateStatus("Failed to create share URL: " + err.message);
-          btn.textContent = originalText;
+          labelEl.textContent = originalText;
           btn.disabled = false;
         }
       }
@@ -7565,9 +7716,34 @@
         return ctx;
       }
 
+      // Safely summarize copied text without scanning huge strings: slice a small
+      // prefix first, collapse newlines/runs of whitespace, then truncate.
+      function formatCopyPreview(text, maxLen = 48) {
+        const str = text == null ? '' : String(text);
+        if (!str) return '';
+        const head = str.slice(0, maxLen * 3).replace(/\s+/g, ' ').trim();
+        if (!head) return '';
+        const truncated = str.length > maxLen * 3 || head.length > maxLen;
+        return truncated ? head.slice(0, maxLen).trimEnd() + '…' : head;
+      }
+
+      function formatCopyNotice(what, text) {
+        const str = text == null ? '' : String(text);
+        const label = what ? what.toLowerCase() : 'text';
+        const preview = formatCopyPreview(str, 54);
+        const sizeTag = str.length >= 1024
+          ? ` (${(str.length / 1024).toFixed(1)} KB)`
+          : str.length > 80
+            ? ` (${str.length.toLocaleString()} chars)`
+            : '';
+        return preview
+          ? `Copied ${label}${sizeTag}: ${preview}`
+          : `Copied ${label}.`;
+      }
+
       function copyFromMenu(text, what) {
         navigator.clipboard.writeText(text).then(
-          () => showNotice('ok', what + ' copied.', { timeout: 2000, key: 'ctx-copy' }),
+          () => showNotice('ok', formatCopyNotice(what, text), { timeout: 2400, key: 'ctx-copy' }),
           () => showNotice('error', 'Could not copy to the clipboard.', { key: 'ctx-copy' }));
       }
 
@@ -7692,20 +7868,52 @@
 
           // -- copy ----------------------------------------------------------
           sep();
-          if (selected) items.push({ label: 'Copy selection', icon: 'copy', run: () => copyFromMenu(selected, 'Selection') });
-          else if (ctx.hasValue) items.push({ label: 'Copy value', icon: 'copy', run: () => copyFromMenu(asText(ctx.value), 'Value') });
-          const more = [];
-          if (selected && ctx.hasValue) more.push({ label: 'Value', run: () => copyFromMenu(asText(ctx.value), 'Value') });
-          if (o && o.hasValue && ctx.hasValue && JSON.stringify(left.value) !== JSON.stringify(right.value)) {
-            more.push({
-              label: 'Both values',
-              run: () => copyFromMenu('Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value), 'Both values')
+          if (selected) {
+            items.push({
+              label: 'Copy selection', icon: 'copy',
+              preview: formatCopyPreview(selected, 26),
+              run: () => copyFromMenu(selected, 'selection')
             });
           }
-          if (ctx.key !== undefined && ctx.hasValue) more.push({ label: 'Property', hint: ctx.text, run: () => copyFromMenu(ctx.text, 'Property') });
-          if (ctx.key !== undefined) more.push({ label: 'Key name', run: () => copyFromMenu(ctx.key, 'Key') });
-          if (ctx.path) more.push({ label: 'Path', hint: ctx.path, run: () => copyFromMenu(ctx.path, 'Path') });
-          if (more.length) items.push({ label: selected || ctx.hasValue ? 'Copy other' : 'Copy', icon: selected || ctx.hasValue ? '' : 'copy', items: more });
+          if (ctx.key !== undefined) {
+            items.push({
+              label: 'Copy key', icon: 'copy',
+              preview: formatCopyPreview(ctx.key, 26),
+              run: () => copyFromMenu(ctx.key, 'key')
+            });
+          }
+          if (ctx.hasValue) {
+            const valText = asText(ctx.value);
+            items.push({
+              label: 'Copy value', icon: 'copy',
+              preview: formatCopyPreview(valText, 26),
+              run: () => copyFromMenu(valText, 'value')
+            });
+          }
+          if (ctx.key !== undefined && ctx.hasValue) {
+            items.push({
+              label: 'Copy both', icon: 'copy',
+              preview: formatCopyPreview(ctx.text, 26),
+              hint: formatCopyPreview(ctx.text, 120),
+              run: () => copyFromMenu(ctx.text, 'key & value')
+            });
+          }
+          if (o && o.hasValue && ctx.hasValue && JSON.stringify(left.value) !== JSON.stringify(right.value)) {
+            const bothVals = 'Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value);
+            items.push({
+              label: 'Copy left & right values', icon: 'copy',
+              preview: formatCopyPreview(asText(left.value) + ' / ' + asText(right.value), 24),
+              run: () => copyFromMenu(bothVals, 'left & right values')
+            });
+          }
+          if (ctx.path) {
+            items.push({
+              label: 'Copy path', icon: 'copy',
+              preview: formatCopyPreview(ctx.path, 26),
+              hint: formatCopyPreview(ctx.path, 120),
+              run: () => copyFromMenu(ctx.path, 'path')
+            });
+          }
 
           // -- find ----------------------------------------------------------
           sep();
@@ -7722,8 +7930,20 @@
           }
           if (ctx.paired) items.push({ label: 'Show this row in both panels', icon: 'arrow-down', run: () => scrollPanesToLine(ctx.line) });
         } else {
-          if (selected) items.push({ label: 'Copy selection', icon: 'copy', run: () => copyFromMenu(selected, 'Selection') });
-          else if (lineText.trim()) items.push({ label: 'Copy line', icon: 'copy', run: () => copyFromMenu(lineText.trim(), 'Line') });
+          if (selected) {
+            items.push({
+              label: 'Copy selection', icon: 'copy',
+              preview: formatCopyPreview(selected, 26),
+              run: () => copyFromMenu(selected, 'selection')
+            });
+          } else if (lineText.trim()) {
+            const trimmed = lineText.trim();
+            items.push({
+              label: 'Copy line', icon: 'copy',
+              preview: formatCopyPreview(trimmed, 26),
+              run: () => copyFromMenu(trimmed, 'line')
+            });
+          }
         }
 
         sep();
@@ -7785,6 +8005,12 @@
           b.setAttribute('role', 'menuitem');
           b.innerHTML = `<span class="ctx-menu-icon">${ctxIcon(it.icon)}</span><span class="ctx-menu-label"></span>`;
           b.querySelector('.ctx-menu-label').textContent = it.label;
+          if (it.preview) {
+            const pre = document.createElement('span');
+            pre.className = 'ctx-menu-preview';
+            pre.textContent = it.preview;
+            b.appendChild(pre);
+          }
           if (it.hint) b.title = it.hint;
           if (it.disabled) {
             b.setAttribute('aria-disabled', 'true');
@@ -8504,11 +8730,9 @@
         const autoSort = document.getElementById('auto-sort-keys')?.checked;
         const autoFix = document.getElementById('auto-fix-json')?.checked !== false;
 
-        const from = opts.range ? opts.range.from : 0;
-        const to = opts.range ? opts.range.to : editor.state.doc.length;
-
         let content = rawText;
         let handled = false;
+        let wholeDoc = false;     // content is one complete document (parsed JSON / converted CSV)
         // Raised after the write, not before: the notice offers Undo, and there
         // is nothing to undo until the pane actually holds the repaired text.
         let pendingRepairNotice = null;
@@ -8547,6 +8771,7 @@
             lastIngestParseError[side] = null;
             content = buildJSONString(rep.value, { autoSort, autoFormat, raw: rep.text });
             handled = true;
+            wholeDoc = true;
             if (rep.changed && rep.repairs && rep.repairs.length) {
               pendingRepairNotice = {
                 side,
@@ -8583,6 +8808,7 @@
             } else {
             content = res.json;
             handled = true;
+            wholeDoc = true;
             if (res.truncated) {
               lastRawCsv[side] = rawText;      // for "Convert all anyway"
               showSampleNotice(side, res.builtRows, res.approxTotalRows);
@@ -8614,7 +8840,21 @@
         //    is what locks the main thread. Aligning first collapses it to the
         //    handful of genuinely-changed fields. Only for a full-doc replace;
         //    range/partial pastes dispatch normally and re-align on the debounce.
-        const fullReplace = (from === 0 && to === editor.state.doc.length);
+        // The range is read HERE, after the awaits above, from the document as
+        // it is now: positions captured before a CSV conversion can be stale.
+        const doc = editor.state.doc;
+        let from = opts.range ? Math.min(opts.range.from, doc.length) : 0;
+        let to = opts.range ? Math.min(opts.range.to, doc.length) : doc.length;
+        // A whole document (parsed JSON or converted CSV) pasted at the start or
+        // the end of a panel replaces it. Inserted there it would sit next to
+        // the old content as two documents, which is not JSON: alignment, the
+        // record model and Details all switched off and the pair fell back to a
+        // plain-text diff (issue #25). A paste inside the document (between
+        // keys, into an array) still inserts. Ctrl+Z restores the old content.
+        if (wholeDoc && (rangeIsBlank(doc, 0, from) || rangeIsBlank(doc, to, doc.length))) {
+          from = 0; to = doc.length;
+        }
+        const fullReplace = (from === 0 && to === doc.length);
         const otherPane = side === 'left' ? mergeView.b : mergeView.a;
         // The panes are NOT the document. When the other side is showing one
         // WINDOW of a large collection (or normalized values for ignored keys),
@@ -8912,6 +9152,7 @@
         clearTimeout(window.autoSaveTimer);
         clearTimeout(window.diffRefreshTimer);
         clearTimeout(window.csvButtonTimer);
+        clearTimeout(largeSaveTimer);
         try {
           StorageManager.clearStorage();
         } catch (err) {
@@ -9139,6 +9380,27 @@
         return { summary: done ? pill.textContent.trim() : null };
       }
 
+      // Large pairs (> AUTOSAVE_MAX_BYTES) are saved to IndexedDB on this timer.
+      // The pair is read when it fires, not when it was scheduled, so a Clear
+      // in between can never write the old content back.
+      const LARGE_SAVE_DEBOUNCE_MS = 2000;
+      let largeSaveTimer = null;
+      function saveLargeToIndexedDB() {
+        largeSaveTimer = null;
+        if (!StorageManager.saveToIndexedDB) return;
+        const pristine = _ignorePristine;
+        if (diffStats && diffStats.truncated && !pristine) return;   // never save a page
+        const left = pristine ? pristine.left : mergeView.a.state.doc.toString();
+        const right = pristine ? pristine.right : mergeView.b.state.doc.toString();
+        if (left.length + right.length <= AUTOSAVE_MAX_BYTES) return;  // the sync path owns it
+        StorageManager.saveToIndexedDB(left, right, sessionMeta()).catch((err) => {
+          console.warn('Large comparison could not be saved', err);
+          showNotice('warn',
+            'This comparison is too large to keep for the next visit — use Export to save a copy.',
+            { key: 'large-save' });
+        });
+      }
+
       // Save content to storage (called by auto-save extension)
       function saveContent() {
         // What gets WRITTEN is the pristine pair when one exists (ignore /
@@ -9167,21 +9429,16 @@
           ? pristine.left.length + pristine.right.length
           : mergeView.a.state.doc.length + mergeView.b.state.doc.length;
 
+        clearTimeout(largeSaveTimer);
         if (total > AUTOSAVE_MAX_BYTES) {
-          // Too large for localStorage. Skip the synchronous multi-MB
-          // toString()+stringify (and the branch-modified reads) that would
-          // otherwise run on every change and thrash memory.
-          if (!window.__autosaveSkipNotified) {
-            window.__autosaveSkipNotified = true;
-            if (window.PerformanceToast) {
-              PerformanceToast.show(
-                'Content is too large to auto-save locally — use Export snapshot to keep a copy.',
-                'info', 5000
-              );
-            }
-          }
+          // Too large for localStorage's synchronous write. It used to be
+          // skipped outright, so a reload silently lost the comparison
+          // (issue #27). It goes to IndexedDB instead: asynchronous, no
+          // stringify, on a longer debounce so typing does not rewrite
+          // megabytes per keystroke. The startup restore card already reads
+          // the newest of the two stores.
+          largeSaveTimer = setTimeout(saveLargeToIndexedDB, LARGE_SAVE_DEBOUNCE_MS);
         } else {
-          window.__autosaveSkipNotified = false;
           // Materialized only once we know it is small enough to write — the
           // whole point of the guard above is to skip this toString() on
           // multi-MB content.
@@ -9206,6 +9463,16 @@
         updateClearButtonVisibility();
         updateDiffStatus();
         updatePaneButtonVisibility();
+      }
+
+      // True when doc[from, to) holds only whitespace. Exits at the first
+      // visible character, so a caret next to content answers in O(1).
+      function rangeIsBlank(doc, from, to) {
+        if (from >= to) return true;
+        for (const iter = doc.iterRange(from, to); !iter.next().done;) {
+          if (/\S/.test(iter.value)) return false;
+        }
+        return true;
       }
 
       // True when the doc contains no non-whitespace character. Walks the doc's

@@ -252,8 +252,8 @@
   }
 
   // Expose IDB helper functions on StorageManager for optional use
-  StorageManager.saveToIndexedDB = function (leftContent, rightContent) {
-    const data = { left: leftContent, right: rightContent, timestamp: new Date().getTime() };
+  StorageManager.saveToIndexedDB = function (leftContent, rightContent, meta) {
+    const data = { left: leftContent, right: rightContent, timestamp: new Date().getTime(), meta: meta || null };
     return saveSnapshotToIDB(this.STORAGE_KEY, data);
   };
 
