@@ -1,0 +1,26 @@
+{
+  "cost_net": 10659.82,
+  "cost_gross": 12659.82,
+  "cost_credit": 2000,
+  "pricing_rule_changes": [],
+  "delta_compute_weight": 0,
+  "delta_compute_units": 0.708,
+  "delta_compute_bill": 123.218,
+  "delta_storage_weight": 1.368,
+  "delta_storage_gb": 27.163,
+  "delta_storage_bill": 551.264,
+  "delta_cache_gb_offset": 0.001,
+  "delta_cache_bill_offset": 61.432,
+  "delta_total_weight": 1.368,
+  "delta_total_units": 27.871,
+  "delta_total_bill": 674.482,
+  "compute_weight": 0,
+  "compute_units": -0.212,
+  "compute_bill": 222.934,
+  "baseline": {
+    "cluster_tier": 8,
+    "worker_ratio": 0.663,
+    "engine_mode": "standard",
+    "engine_type": "standard"
+  }
+}

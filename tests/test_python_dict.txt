@@ -1,0 +1,1 @@
+{'spindle_output_kw': 12.12, 'frame_thermal_resistance': 12.66, 'cooling_fan_rating': 8.0, 'ambient_target_c': 23.5, 'pump_eff': 0.525, 'flow_liters_per_hr': 69.0, 'tank_location': 'upper_bay', }

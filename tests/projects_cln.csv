@@ -1,0 +1,15 @@
+id,code,org_id,created_at,updated_at,summary,banner_html,priority_flag,extra_config,invite_code,region_name,country_code
+11,hub-riverview-2022,11,2022-08-21 21:09:48.114712,2022-08-21 21:10:02.460612,Riverview Hub Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,,,,,
+10,camp-02-westfield,10,2022-08-21 21:09:46.814009,2023-03-15 06:55:28.595532,Westfield Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,1,,,Westfield,US
+1,pilot-oakridge-2020,1,2020-09-21 21:58:40.834986,2023-03-15 06:55:28.595532,Oakridge Pilot Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,,,,Oakridge,US
+12,camp-01-northport,10,2022-11-01 18:43:42.92294,2023-03-15 06:55:28.595532,Northport Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,1,,,Northport,US
+13,camp-03-clearwater,13,2022-11-29 00:59:06.009943,2023-03-15 06:55:28.595532,Clearwater Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,1,,,Clearwater,US
+14,camp-05-stonebridge,14,2023-04-02 15:24:25.844795,2023-04-02 15:24:31.825896,Stonebridge,,,,,,
+15,camp-06-brookside,15,2023-10-01 04:23:56.258334,2023-10-01 04:23:56.275615,Brookside,,1,,,,
+16,camp-08-eastgate,16,2023-10-02 04:57:54.185742,2023-10-02 04:57:54.207382,Eastgate,,,,,,
+17,camp-07-pinecrest,15,2024-05-23 05:57:36.269763,2024-05-23 05:57:36.297415,Pinecrest,,,,,,
+18,camp-10-bayview,18,2024-08-29 04:48:33.106839,2024-11-17 09:23:30.278782,Bayview Logistics Network,,,,,,
+26,camp-09-southport,16,2024-11-26 18:57:58.977515,2024-12-03 08:19:10.327415,Southport,,,,,,
+32,camp-04-clearwater,13,2025-02-22 18:18:37.805935,2025-02-22 18:18:37.805935,Clearwater Metro Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.,,,,,,
+22,camp-11-valley,22,2024-11-13 08:58:13.46672,2025-06-06 17:28:17.595204,Valley Distribution Hub,,,,,,
+33,camp-12-summit,33,2025-06-06 17:28:17.595204,2025-06-09 22:13:30.999123,Summit Supply Alliance,,,,,,

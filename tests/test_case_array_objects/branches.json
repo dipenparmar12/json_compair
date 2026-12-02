@@ -1,0 +1,32 @@
+{
+  "main": {
+    "id": "main",
+    "name": "Main",
+    "content": "",
+    "timestamp": 1764133232739,
+    "metadata": {
+      "source": "clear",
+      "notes": "Default branch"
+    }
+  },
+  "test-1": {
+    "id": "test-1",
+    "name": "test-1",
+    "content": "{\n   \"cost_net\": 10659.82,\n   \"cost_gross\": 12659.82,\n   \"cost_credit\": 2000,\n   \"pricing_rule_changes\": [],\n   \"delta_compute_weight\": 0,\n   \"delta_compute_units\": 0.708,\n   \"delta_compute_bill\": 123.218,\n   \"delta_storage_weight\": 1.368,\n   \"delta_storage_gb\": 27.163,\n   \"delta_storage_bill\": 551.264,\n   \"delta_cache_gb_offset\": 0.001,\n   \"delta_cache_bill_offset\": 61.432,\n   \"delta_total_weight\": 1.368,\n   \"delta_total_units\": 27.871,\n   \"delta_total_bill\": 674.482,\n   \"compute_weight\": 0,\n   \"compute_units\": -0.212,\n   \"compute_bill\": 222.934,\n   \"baseline\": {\n      \"cluster_tier\": 8,\n      \"worker_ratio\": 0.663,\n      \"engine_mode\": \"standard\",\n      \"engine_type\": \"standard\"\n   }\n}",
+    "timestamp": 1764137144918,
+    "metadata": {
+      "source": "auto-save",
+      "notes": ""
+    }
+  },
+  "test-2": {
+    "id": "test-2",
+    "name": "test-2",
+    "content": "{\n   \"cost_net\": 10659.82,\n   \"cost_gross\": 12659.82,\n   \"cost_credit\": 2000,\n   \"pricing_rule_changes\": [],\n   \"delta_compute_weight\": 0,\n   \"delta_compute_units\": 0.708,\n   \"delta_compute_bill\": 121.508,\n   \"delta_storage_weight\": 1.368,\n   \"delta_storage_gb\": 27.163,\n   \"delta_cache_gb_offset\": 0,\n   \"delta_cache_bill_offset\": 63.142,\n   \"delta_total_weight\": 1.368,\n   \"delta_total_units\": 27.871,\n   \"delta_total_bill\": 672.772,\n   \"compute_weight\": 0,\n   \"compute_units\": -1.202,\n   \"compute_bill\": 138.286,\n   \"baseline\": {\n      \"cluster_tier\": 8,\n      \"worker_ratio\": 0.6629999999999999,\n      \"engine_mode\": \"standard\",\n      \"engine_type\": \"standard\"\n   }\n}",
+    "timestamp": 1764137147033,
+    "metadata": {
+      "source": "auto-save",
+      "notes": ""
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "name": "Semantic JSON Diff Test Cases",
+  "description": "Sample data for testing the semantic diff feature",
+  "testCases": {
+    "arrayAddition": {
+      "description": "Test case: One object added to array",
+      "left": [
+        {
+          "region_name": "Northport",
+          "org_id": 10,
+          "created_at": "2022-11-01 18:43:42.92294",
+          "summary": "Northport Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.",
+          "priority_flag": 1,
+          "banner_html": null,
+          "id": 12,
+          "invite_code": null,
+          "code": "camp-01-northport",
+          "extra_config": null,
+          "country_code": "US",
+          "updated_at": "2023-03-15 06:55:28.595532"
+        },
+        {
+          "region_name": "Westfield",
+          "org_id": 10,
+          "created_at": "2022-08-21 21:09:46.814009",
+          "summary": "Westfield Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.",
+          "priority_flag": 1,
+          "banner_html": null,
+          "id": 10,
+          "invite_code": null,
+          "code": "camp-02-westfield",
+          "extra_config": null,
+          "country_code": "US",
+          "updated_at": "2023-03-15 06:55:28.595532"
+        }
+      ],
+      "right": [
+        {
+          "region_name": "Northport",
+          "org_id": 10,
+          "created_at": "2022-11-01 18:43:42.92294",
+          "summary": "Northport Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.",
+          "priority_flag": 1,
+          "banner_html": null,
+          "id": 12,
+          "invite_code": null,
+          "code": "camp-01-northport",
+          "extra_config": null,
+          "country_code": "US",
+          "updated_at": "2023-03-15 06:55:28.595532"
+        },
+        {
+          "region_name": "Clearwater",
+          "org_id": 13,
+          "created_at": "2022-11-29 00:59:06.009943",
+          "summary": "Clearwater Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.",
+          "priority_flag": 1,
+          "banner_html": null,
+          "id": 13,
+          "invite_code": null,
+          "code": "camp-03-clearwater",
+          "extra_config": null,
+          "country_code": "US",
+          "updated_at": "2023-03-15 06:55:28.595532"
+        },
+        {
+          "region_name": "Westfield",
+          "org_id": 10,
+          "created_at": "2022-08-21 21:09:46.814009",
+          "summary": "Westfield Regional Workspace provides an interactive planning portal for tracking seasonal inventory and logistics targets.",
+          "priority_flag": 1,
+          "banner_html": null,
+          "id": 10,
+          "invite_code": null,
+          "code": "camp-02-westfield",
+          "extra_config": null,
+          "country_code": "US",
+          "updated_at": "2023-03-15 06:55:28.595532"
+        }
+      ]
+    },
+    "objectModification": {
+      "description": "Test case: Object fields modified",
+      "left": {
+        "region_name": "Northport",
+        "org_id": 10,
+        "summary": "Northport Regional Workspace provides..."
+      },
+      "right": {
+        "region_name": "Clearwater",
+        "org_id": 13,
+        "summary": "Clearwater Regional Workspace provides..."
+      }
+    },
+    "arrayRemoval": {
+      "description": "Test case: One object removed from array",
+      "left": [
+        { "id": 1, "name": "Alpha" },
+        { "id": 2, "name": "Beta" },
+        { "id": 3, "name": "Gamma" }
+      ],
+      "right": [
+        { "id": 1, "name": "Alpha" },
+        { "id": 3, "name": "Gamma" }
+      ]
+    },
+    "mixedChanges": {
+      "description": "Test case: Mixed additions, removals, and modifications",
+      "left": [
+        { "id": 1, "name": "Alpha", "status": "active" },
+        { "id": 2, "name": "Beta", "status": "active" },
+        { "id": 3, "name": "Gamma", "status": "active" }
+      ],
+      "right": [
+        { "id": 1, "name": "Alpha Prime", "status": "active" },
+        { "id": 3, "name": "Gamma", "status": "inactive" },
+        { "id": 4, "name": "Delta", "status": "active" }
+      ]
+    }
+  }
+}
