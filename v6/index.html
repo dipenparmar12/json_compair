@@ -4772,6 +4772,7 @@
           try {
             await navigator.clipboard.writeText(text);
             copyBtn.textContent = '✓ Copied';
+            showNotice('ok', formatCopyNotice(`${sideName(side)} panel`, text), { timeout: 2200, key: 'ctx-copy' });
             setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1500);
           } catch (err) {
             updateStatus('Failed to copy: ' + err.message);
@@ -7712,9 +7713,34 @@
         return ctx;
       }
 
+      // Safely summarize copied text without scanning huge strings: slice a small
+      // prefix first, collapse newlines/runs of whitespace, then truncate.
+      function formatCopyPreview(text, maxLen = 48) {
+        const str = text == null ? '' : String(text);
+        if (!str) return '';
+        const head = str.slice(0, maxLen * 3).replace(/\s+/g, ' ').trim();
+        if (!head) return '';
+        const truncated = str.length > maxLen * 3 || head.length > maxLen;
+        return truncated ? head.slice(0, maxLen).trimEnd() + '…' : head;
+      }
+
+      function formatCopyNotice(what, text) {
+        const str = text == null ? '' : String(text);
+        const label = what ? what.toLowerCase() : 'text';
+        const preview = formatCopyPreview(str, 54);
+        const sizeTag = str.length >= 1024
+          ? ` (${(str.length / 1024).toFixed(1)} KB)`
+          : str.length > 80
+            ? ` (${str.length.toLocaleString()} chars)`
+            : '';
+        return preview
+          ? `Copied ${label}${sizeTag}: ${preview}`
+          : `Copied ${label}.`;
+      }
+
       function copyFromMenu(text, what) {
         navigator.clipboard.writeText(text).then(
-          () => showNotice('ok', what + ' copied.', { timeout: 2000, key: 'ctx-copy' }),
+          () => showNotice('ok', formatCopyNotice(what, text), { timeout: 2400, key: 'ctx-copy' }),
           () => showNotice('error', 'Could not copy to the clipboard.', { key: 'ctx-copy' }));
       }
 
@@ -7839,20 +7865,52 @@
 
           // -- copy ----------------------------------------------------------
           sep();
-          if (selected) items.push({ label: 'Copy selection', icon: 'copy', run: () => copyFromMenu(selected, 'Selection') });
-          else if (ctx.hasValue) items.push({ label: 'Copy value', icon: 'copy', run: () => copyFromMenu(asText(ctx.value), 'Value') });
-          const more = [];
-          if (selected && ctx.hasValue) more.push({ label: 'Value', run: () => copyFromMenu(asText(ctx.value), 'Value') });
-          if (o && o.hasValue && ctx.hasValue && JSON.stringify(left.value) !== JSON.stringify(right.value)) {
-            more.push({
-              label: 'Both values',
-              run: () => copyFromMenu('Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value), 'Both values')
+          if (selected) {
+            items.push({
+              label: 'Copy selection', icon: 'copy',
+              preview: formatCopyPreview(selected, 26),
+              run: () => copyFromMenu(selected, 'selection')
             });
           }
-          if (ctx.key !== undefined && ctx.hasValue) more.push({ label: 'Property', hint: ctx.text, run: () => copyFromMenu(ctx.text, 'Property') });
-          if (ctx.key !== undefined) more.push({ label: 'Key name', run: () => copyFromMenu(ctx.key, 'Key') });
-          if (ctx.path) more.push({ label: 'Path', hint: ctx.path, run: () => copyFromMenu(ctx.path, 'Path') });
-          if (more.length) items.push({ label: selected || ctx.hasValue ? 'Copy other' : 'Copy', icon: selected || ctx.hasValue ? '' : 'copy', items: more });
+          if (ctx.key !== undefined) {
+            items.push({
+              label: 'Copy key', icon: 'copy',
+              preview: formatCopyPreview(ctx.key, 26),
+              run: () => copyFromMenu(ctx.key, 'key')
+            });
+          }
+          if (ctx.hasValue) {
+            const valText = asText(ctx.value);
+            items.push({
+              label: 'Copy value', icon: 'copy',
+              preview: formatCopyPreview(valText, 26),
+              run: () => copyFromMenu(valText, 'value')
+            });
+          }
+          if (ctx.key !== undefined && ctx.hasValue) {
+            items.push({
+              label: 'Copy both', icon: 'copy',
+              preview: formatCopyPreview(ctx.text, 26),
+              hint: formatCopyPreview(ctx.text, 120),
+              run: () => copyFromMenu(ctx.text, 'key & value')
+            });
+          }
+          if (o && o.hasValue && ctx.hasValue && JSON.stringify(left.value) !== JSON.stringify(right.value)) {
+            const bothVals = 'Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value);
+            items.push({
+              label: 'Copy left & right values', icon: 'copy',
+              preview: formatCopyPreview(asText(left.value) + ' / ' + asText(right.value), 24),
+              run: () => copyFromMenu(bothVals, 'left & right values')
+            });
+          }
+          if (ctx.path) {
+            items.push({
+              label: 'Copy path', icon: 'copy',
+              preview: formatCopyPreview(ctx.path, 26),
+              hint: formatCopyPreview(ctx.path, 120),
+              run: () => copyFromMenu(ctx.path, 'path')
+            });
+          }
 
           // -- find ----------------------------------------------------------
           sep();
@@ -7869,8 +7927,20 @@
           }
           if (ctx.paired) items.push({ label: 'Show this row in both panels', icon: 'arrow-down', run: () => scrollPanesToLine(ctx.line) });
         } else {
-          if (selected) items.push({ label: 'Copy selection', icon: 'copy', run: () => copyFromMenu(selected, 'Selection') });
-          else if (lineText.trim()) items.push({ label: 'Copy line', icon: 'copy', run: () => copyFromMenu(lineText.trim(), 'Line') });
+          if (selected) {
+            items.push({
+              label: 'Copy selection', icon: 'copy',
+              preview: formatCopyPreview(selected, 26),
+              run: () => copyFromMenu(selected, 'selection')
+            });
+          } else if (lineText.trim()) {
+            const trimmed = lineText.trim();
+            items.push({
+              label: 'Copy line', icon: 'copy',
+              preview: formatCopyPreview(trimmed, 26),
+              run: () => copyFromMenu(trimmed, 'line')
+            });
+          }
         }
 
         sep();
@@ -7932,6 +8002,12 @@
           b.setAttribute('role', 'menuitem');
           b.innerHTML = `<span class="ctx-menu-icon">${ctxIcon(it.icon)}</span><span class="ctx-menu-label"></span>`;
           b.querySelector('.ctx-menu-label').textContent = it.label;
+          if (it.preview) {
+            const pre = document.createElement('span');
+            pre.className = 'ctx-menu-preview';
+            pre.textContent = it.preview;
+            b.appendChild(pre);
+          }
           if (it.hint) b.title = it.hint;
           if (it.disabled) {
             b.setAttribute('aria-disabled', 'true');

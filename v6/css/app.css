@@ -2226,15 +2226,16 @@ button:disabled,
    --------------------------------------------------------------------------- */
 .notice-strip {
     position: fixed;
-    left: var(--space-3);
-    bottom: 52px;                       /* clear of the app footer */
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 3000;                      /* under .proc-panel (4000) + modals */
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
     gap: var(--space-2);
-    width: min(460px, calc(100vw - 32px));
-    max-height: min(60vh, 520px);
+    width: min(520px, calc(100vw - 32px));
+    max-height: min(50vh, 420px);
     overflow-y: auto;
     overflow-x: hidden;
     padding: 2px;                       /* room for the focus ring */
@@ -2247,6 +2248,7 @@ button:disabled,
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
+    max-width: 100%;
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border);
     border-left-width: 3px;
@@ -2261,7 +2263,7 @@ button:disabled,
     animation: notice-in 140ms ease-out;
 }
 @keyframes notice-in {
-    from { opacity: 0; transform: translateY(6px); }
+    from { opacity: 0; transform: translateY(-6px); }
     to   { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2287,14 +2289,14 @@ button:disabled,
 }
 .notice-close:hover { color: var(--text); }
 
-/* Narrow viewports: the progress panel goes full width at the bottom, so put
-   the notices above it rather than beside it. */
+/* Narrow viewports: keep notices centered at the top with edge margins. */
 @media (max-width: 720px) {
     .notice-strip {
+        top: 8px;
         left: 12px;
         right: 12px;
+        transform: none;
         width: auto;
-        bottom: 96px;
     }
 }
 
@@ -4165,7 +4167,21 @@ button:disabled,
 }
 .ctx-menu-icon { flex: none; width: 16px; display: inline-flex; justify-content: center; color: var(--text-muted); }
 .ctx-menu-icon .i { width: 15px; height: 15px; }
-.ctx-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-menu-label { flex: 1 0 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-menu-preview {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 140px;
+    margin-left: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ctx-menu-item:hover .ctx-menu-preview,
+.ctx-menu-item:focus .ctx-menu-preview { color: var(--text-muted); }
 .ctx-menu-caret { flex: none; width: 13px; height: 13px; color: var(--text-muted); }
 .ctx-menu-item:hover,
 .ctx-menu-item:focus,
