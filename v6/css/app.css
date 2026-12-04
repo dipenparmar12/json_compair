@@ -4267,8 +4267,21 @@ button:disabled,
     --jp-null: #80868b;
     --jp-sel: rgba(56, 121, 217, 0.10);
     --jp-sel-focus: rgba(56, 121, 217, 0.20);
+    /* Search terms, one colour each — none of them the diff's red or green. */
+    --jp-hl-0: #ffe066;
+    --jp-hl-1: #a5d8ff;
+    --jp-hl-2: #d0bfff;
+    --jp-hl-3: #ffc078;
+    --jp-hl-4: #99e9f2;
+    --jp-hl-5: #f3bfff;
 }
 [data-theme="dark"] {
+    --jp-hl-0: rgba(250, 204, 21, 0.40);
+    --jp-hl-1: rgba(77, 171, 247, 0.42);
+    --jp-hl-2: rgba(151, 117, 250, 0.45);
+    --jp-hl-3: rgba(255, 146, 43, 0.42);
+    --jp-hl-4: rgba(34, 184, 207, 0.42);
+    --jp-hl-5: rgba(230, 119, 250, 0.42);
     --jp-key: #c792ea;
     --jp-str: #f0a07c;
     --jp-num: #79b8ff;
@@ -4316,6 +4329,50 @@ button:disabled,
     font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 @media (max-width: 880px) { .pv-level { min-width: 0; } }
+
+/* Search: one field for both trees, its counter inside, ↑ ↓ and options. */
+.pv-find { display: inline-flex; align-items: center; gap: 0; margin-right: 2px; }
+.pv-find-box {
+    display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+    color: var(--text-faint); cursor: text;
+}
+.pv-find-box:focus-within { border-color: var(--accent); color: var(--text-muted); }
+.pv-find-box .i { width: 13px; height: 13px; flex: 0 0 auto; }
+.pv-find-box input {
+    width: 150px; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent;
+    color: var(--text); font: 12px/1 var(--font-ui);
+}
+.pv-find-box input::-webkit-search-cancel-button { cursor: pointer; }
+.pv-find-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pv-find-count:empty { display: none; }
+.pv-find-count[data-none="true"] { color: var(--diff-del-strong); }
+.compare-bar .pv-find .btn-icon { width: 26px; height: 26px; }
+.pv-find .btn-icon:disabled { opacity: 0.35; cursor: default; }
+.pv-find-terms { display: inline-flex; gap: 4px; margin-left: 4px; max-width: 280px; overflow: hidden; }
+.pv-find-terms[hidden] { display: none; }
+.pv-term {
+    display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+    font-size: 11.5px; color: var(--text-muted); white-space: nowrap;
+}
+.pv-term i { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
+.pv-term b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.pv-find-panel { width: 280px; left: 0; right: auto; }
+.pv-find-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px; }
+.pv-find-label { font-size: 12px; color: var(--text-muted); }
+.pv-find-hint { margin: 6px 2px 2px; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+.pv-find-hint code { font: 11px var(--font-mono, monospace); color: var(--text); }
+/* Same look as the Preview | Response switch. */
+.pv-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg); }
+.pv-seg button {
+    padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--text-muted);
+    font: 500 11.5px/22px var(--font-ui); cursor: pointer;
+}
+.pv-seg button + button { border-left: 1px solid var(--border); }
+.pv-seg button:hover { background: var(--bg-hover); color: var(--text); }
+.pv-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.pv-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 880px) { .pv-find-box input { width: 96px; } .pv-find-terms { display: none; } }
 
 /* --- the pane --- */
 .cm-mergeViewEditor.is-preview > .cm-editor { visibility: hidden; }
@@ -4418,6 +4475,14 @@ button:disabled,
 
 /* --- comparison marks: signal by exception, equal rows carry nothing --- */
 .jp-chg { border-radius: 2px; padding: 0 1px; }
+/* Search matches: the term's colour behind the text, token colour kept. */
+mark.jp-hl { color: inherit; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.jp-hl-0 { background: var(--jp-hl-0); }
+.jp-hl-1 { background: var(--jp-hl-1); }
+.jp-hl-2 { background: var(--jp-hl-2); }
+.jp-hl-3 { background: var(--jp-hl-3); }
+.jp-hl-4 { background: var(--jp-hl-4); }
+.jp-hl-5 { background: var(--jp-hl-5); }
 .jp-pane[data-side="left"]  .jp-chg { background: var(--diff-del-text); }
 .jp-pane[data-side="right"] .jp-chg { background: var(--diff-add-text); }
 .jp-pane[data-side="left"]  .jp-row.jp-only { background: var(--diff-del-line); }

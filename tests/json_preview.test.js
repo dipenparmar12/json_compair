@@ -13,6 +13,8 @@
  *              unlinked rows show one side; Changes only hides equal rows.
  *   EXPAND   — Chrome's initial expansion, and Expand-all's 100,000-row cap.
  *   LEVEL    — expand to level N: buckets are not a level, whole levels within the cap.
+ *   SEARCH   — terms, contains / exact / fuzzy, key paths, a sliced walk that
+ *              counts past the kept hits, and hits back to tree nodes.
  *   NAV      — next / previous difference walks only the differences, wraps.
  *   PATH     — paths round-trip through KeyCompare.parsePath.
  *   REUSE    — the record collection takes pairing + status from JSONAlign's
@@ -293,6 +295,66 @@ for (const [n, want] of [[1, 1], [100, 100], [101, 100], [250, 100], [10000, 100
   eqv('NAV', 'previous', P.pathOf(prev, 'l', K), '[2].v');
   eqv('NAV', 'no differences → null', P.nextChange(model({ a: 1 }, { a: 1 }), null, 1), null);
   eqv('NAV', 'single document → null', P.nextChange(model({ a: 1 }, undefined), null, 1), null);
+}
+
+// ---- SEARCH ----------------------------------------------------------------
+{
+  const q = P.compileQuery('user, city , a.b, 1.5,', 'contains');
+  eqv('SEARCH', 'terms split on commas, blanks dropped', q.terms.map((x) => x.text).join('|'), 'user|city|a.b|1.5');
+  eqv('SEARCH', 'each term its own colour', q.terms.map((x) => x.color).join(), '0,1,2,3');
+  eqv('SEARCH', 'a dotted term is also a key path', JSON.stringify(q.terms[2].parts), '["a","b"]');
+  eqv('SEARCH', 'a number is not a path', q.terms[3].parts, null);
+  eqv('SEARCH', 'empty query → null', P.compileQuery(' , ', 'contains'), null);
+  eqv('SEARCH', 'unknown match → contains', P.compileQuery('x', 'nope').match, 'contains');
+  const term = (x) => ({ text: x, lower: x.toLowerCase() });
+  eqv('SEARCH', 'contains: any case, every occurrence', JSON.stringify(P.matchRanges(term('ab'), 'xABab', 'contains')), '[[1,3],[3,5]]');
+  eqv('SEARCH', 'exact: whole string, case kept', JSON.stringify([P.matchRanges(term('Paris'), 'Paris', 'exact'),
+    P.matchRanges(term('paris'), 'Paris', 'exact'), P.matchRanges(term('Pari'), 'Paris', 'exact')]), '[[[0,5]],null,null]');
+  eqv('SEARCH', 'fuzzy: letters in order, runs merged', JSON.stringify(P.matchRanges(term('nyc'), 'New York City', 'fuzzy')), '[[0,1],[4,5],[9,10]]');
+  eqv('SEARCH', 'fuzzy: too far apart → no match', P.matchRanges(term('ab'), 'a' + ' '.repeat(40) + 'b', 'fuzzy'), null);
+  eqv('SEARCH', 'fuzzy: finds a later, tighter window', JSON.stringify(P.matchRanges(term('ab'), 'a' + ' '.repeat(40) + 'ab', 'fuzzy')), '[[41,43]]');
+  const t0 = Date.now();
+  P.matchRanges(term('ab'), 'a'.repeat(200000) + 'b', 'fuzzy');
+  check('SEARCH', `fuzzy stays linear on 200k chars (${Date.now() - t0} ms)`, Date.now() - t0 < 200);
+
+  const doc = { users: [{ name: 'Ann', city: 'Paris' }, { name: 'Bob', city: 'Rome', tags: ['paris'] }], note: 'users.name' };
+  const run = (text, match, budget, skip, root) => {
+    const qq = P.compileQuery(text, match);
+    const out = { hits: [], counts: qq.terms.map(() => 0), total: 0, capped: false };
+    const w = P.createSearchWalk(root === undefined ? doc : root, 'l', qq, out, skip || null);
+    let steps = 0;
+    while (!w.step(budget || 1e9)) steps++;
+    out.steps = steps;
+    return out;
+  };
+  const segs = (o) => o.hits.map((h) => h.segs.join('/') + '=' + h.terms.join('+')).join(' ');
+  const c = run('paris, name', 'contains');
+  eqv('SEARCH', 'contains: values and keys, per term', segs(c), 'users/0/name=1 users/0/city=0 users/1/name=1 users/1/tags/0=0 note=1');
+  eqv('SEARCH', 'counts per term', c.counts.join(), '2,3');
+  const e = run('Paris, name', 'exact');
+  eqv('SEARCH', 'exact: whole value / whole key', segs(e), 'users/0/name=1 users/0/city=0 users/1/name=1');
+  eqv('SEARCH', 'fuzzy', segs(run('prs', 'fuzzy')), 'users/0/city=0 users/1/tags/0=0');
+  eqv('SEARCH', 'a dotted term matches the key path (indices skipped) and the text',
+    segs(run('users.name', 'contains')), 'users/0/name=0 users/1/name=0 note=0');
+  eqv('SEARCH', 'one path matching two terms is one hit', run('ann, name', 'contains').total, 3 + 0);
+  const sliced = run('paris, name', 'contains', 1);
+  eqv('SEARCH', 'a slice at a time: same hits', segs(sliced), segs(c));
+  check('SEARCH', 'a slice at a time: really sliced', sliced.steps > 5, `steps ${sliced.steps}`);
+  eqv('SEARCH', 'skip drops a hit from hits and counts', run('paris', 'contains', 0, (p) => p[0] === 'users' && p[1] === 1).total, 1);
+  eqv('SEARCH', 'a primitive root', segs(run('par', 'contains', 0, null, 'Paris')), '=0');
+  const many = Array.from({ length: 10050 }, (_, i) => ({ v: 'hit' + i }));
+  const cap = run('hit', 'contains', 0, null, many);
+  eqv('SEARCH', 'hits kept up to 10,000, counted past it', [cap.hits.length, cap.total, cap.capped].join(), '10000,10050,true');
+
+  // nodeAt: paths from the walk back to pair nodes, through buckets, either side.
+  const L = Array.from({ length: 250 }, (_, i) => ({ id: i, name: 'n' + i }));
+  const R = [{ id: -1, name: 'new' }].concat(L.map((x) => ({ ...x })));
+  const m = model(L, R);
+  const a = P.nodeAt(m, 'l', [150, 'name']), b = P.nodeAt(m, 'r', [151, 'name']);
+  check('SEARCH', 'nodeAt finds the node through a bucket', a && a.key === 'name' && a.parent.li === 150);
+  check('SEARCH', 'nodeAt by right index reaches the same pair', a === b);
+  eqv('SEARCH', 'nodeAt: a missing path → null', P.nodeAt(m, 'l', [150, 'nope']), null);
+  eqv('SEARCH', 'nodeAt: one-sided item on its own side only', [!!P.nodeAt(m, 'r', [0, 'name']), P.nodeAt(m, 'l', [999])].join(), 'true,');
 }
 
 // ---- PATH ------------------------------------------------------------------

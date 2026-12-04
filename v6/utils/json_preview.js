@@ -366,6 +366,7 @@
 
   function hidden(m, n, view) {
     if (!shownOn(n, view.side)) return true;
+    if (view.keep && n.kind !== 'root' && !view.keep(n)) return true;
     if (view.changesOnly && n.kind !== 'root') {
       var s = status(m, n);
       if (s === S.EQUAL || s === S.IGNORED) return true;
@@ -604,6 +605,231 @@
   }
 
   /* ==================================================================
+     Search: several terms at once, each with its own colour
+     ================================================================== */
+
+  var SEARCH_COLORS = 6;
+  var HIT_MAX = 10000;          // hits kept for ↑ ↓ and Filter; counting goes on past it
+
+  /**
+   * "user, city, a.b" → terms. A term with a dot is ALSO a key path: "a.b" finds
+   * key b whose parent key is a (array indices between them are skipped), as
+   * well as the text "a.b" itself.
+   * match: 'contains' (any case) | 'exact' (whole key or value, case kept) |
+   *        'fuzzy' (its letters in order, close together, any case)
+   */
+  function compileQuery(text, match) {
+    var terms = [];
+    String(text || '').split(',').forEach(function (raw) {
+      var t = raw.trim();
+      if (!t) return;
+      var parts = t.indexOf('.') > 0 && t.indexOf('.') < t.length - 1 && /[^\d.]/.test(t)
+        ? t.split('.').filter(Boolean) : null;
+      terms.push({ text: t, lower: t.toLowerCase(), parts: parts, color: terms.length % SEARCH_COLORS });
+    });
+    if (!terms.length) return null;
+    match = match === 'exact' || match === 'fuzzy' ? match : 'contains';
+    terms.forEach(function (t) {
+      t.test = tester(t, match);
+      if (t.parts) t.partTests = t.parts.map(function (p) { return tester({ text: p, lower: p.toLowerCase() }, match); });
+    });
+    return { terms: terms, match: match };
+  }
+
+  // s → does the term match it. The walk calls this for every key and value
+  // (millions on a large pair), so contains is a case-blind RegExp — no
+  // lower-cased copy of each string. matchRanges() finds the ranges to draw.
+  function tester(t, match) {
+    if (match === 'exact') return function (s) { return s === t.text; };
+    if (match === 'fuzzy') return function (s) { return !!matchRanges(t, s, 'fuzzy'); };
+    var re = new RegExp(t.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return function (s) { return re.test(s); };
+  }
+
+  // Character ranges of `term` in `s` ([[from, to), …]) or null.
+  function matchRanges(term, s, match, lowerS) {
+    if (match === 'exact') return s === term.text ? [[0, s.length]] : null;
+    var low = lowerS || s.toLowerCase(), t = term.lower;
+    if (match === 'fuzzy') {
+      if (t.length < 2) return low.indexOf(t) >= 0 ? [[low.indexOf(t), low.indexOf(t) + t.length]] : null;
+      // Letters in order AND close together ("nyc" in "New York City"), or
+      // nearly every long value would match.
+      var span = t.length * 3 + 4, first = low.indexOf(t[0]);
+      while (first >= 0) {
+        var pos = [first], j = first;
+        for (var k = 1; k < t.length && j - first < span; k++) {
+          j = low.indexOf(t[k], j + 1);
+          if (j < 0) return null;            // a later start cannot find it either
+          pos.push(j);
+        }
+        if (pos.length === t.length && j - first < span) {
+          var out = [];
+          for (var q = 0; q < pos.length; q++) {
+            if (out.length && out[out.length - 1][1] === pos[q]) out[out.length - 1][1]++;
+            else out.push([pos[q], pos[q] + 1]);
+          }
+          return out;
+        }
+        // Any later window has this letter at j or beyond: start no earlier than j - span.
+        first = low.indexOf(t[0], Math.max(first + 1, j - span + 1));
+      }
+      return null;
+    }
+    var at = low.indexOf(t);
+    if (at < 0) return null;
+    var r = [];
+    while (at >= 0 && r.length < 50) { r.push([at, at + t.length]); at = low.indexOf(t, at + t.length); }
+    return r;
+  }
+
+  // Does the key path (keys only, innermost last) end with the term's parts?
+  function pathMatches(term, keys) {
+    var p = term.partTests, n = p ? p.length : 0;
+    if (!n || keys.length < n) return false;
+    for (var i = 0; i < n; i++) if (!p[i](keys[keys.length - n + i])) return false;
+    return true;
+  }
+
+  // Which terms a key / a primitive value matches. → term indices, or null.
+  // keyHits: the terms the key matches, when the caller has them cached.
+  function termsFor(q, key, keys, v, keyHits) {
+    var hit = null, vs = null;
+    if (v === null || typeof v !== 'object') vs = v === undefined ? null : String(v);
+    for (var i = 0; i < q.terms.length; i++) {
+      var t = q.terms[i];
+      var ok = (keyHits ? keyHits.indexOf(i) >= 0 : key !== null && t.test(String(key))) ||
+               (vs !== null && t.test(vs)) ||
+               (t.parts && keys && pathMatches(t, keys));
+      if (ok) (hit || (hit = [])).push(i);
+    }
+    return hit;
+  }
+
+  /**
+   * Walk one side's parsed value for matches, a slice at a time, without
+   * building tree nodes (a 30 MB side is >1 M values). Memory O(depth).
+   * step(maxVisits) → true when finished. Hits: { side, segs, terms }.
+   * `skip(segs, terms)` drops a hit (the right side skips what the left has).
+   */
+  function createSearchWalk(root, side, q, out, skip) {
+    var path = [], keys = [];
+    var stack = [{ v: root, ks: null, i: 0 }];
+    var visitRoot = true;
+    // Records repeat their keys: test each distinct key once.
+    var keyCache = new Map(), NONE = [];
+    function keyHits(k) {
+      var r = keyCache.get(k);
+      if (r === undefined) {
+        r = NONE;
+        for (var i = 0; i < q.terms.length; i++) if (q.terms[i].test(k)) (r === NONE ? (r = []) : r).push(i);
+        if (keyCache.size < 100000) keyCache.set(k, r);
+      }
+      return r;
+    }
+    function hit(terms) {
+      if (skip && skip(path, terms)) return;
+      for (var t = 0; t < terms.length; t++) out.counts[terms[t]]++;
+      out.total++;
+      if (out.hits.length < HIT_MAX) out.hits.push({ side: side, segs: path.slice(), terms: terms });
+      else out.capped = true;
+    }
+    return {
+      step: function (budget) {
+        if (visitRoot) { visitRoot = false; if (!isObj(root)) { var t0 = termsFor(q, null, null, root); if (t0) hit(t0); return true; } }
+        while (stack.length && budget-- > 0) {
+          var f = stack[stack.length - 1], v = f.v;
+          if (f.ks === null) f.ks = Array.isArray(v) ? null : Object.keys(v);
+          var len = f.ks ? f.ks.length : v.length;
+          if (f.i >= len) {
+            stack.pop();
+            if (stack.length) { var was = path.pop(); if (typeof was === 'string') keys.pop(); }
+            continue;
+          }
+          var k = f.ks ? f.ks[f.i] : f.i;
+          f.i++;
+          var c = v[k];
+          path.push(k);
+          if (f.ks) keys.push(k);
+          var terms = termsFor(q, null, keys, c, f.ks ? keyHits(k) : NONE);
+          if (terms) hit(terms);
+          if (isObj(c)) stack.push({ v: c, ks: null, i: 0 });
+          else { path.pop(); if (f.ks) keys.pop(); }
+        }
+        return !stack.length;
+      }
+    };
+  }
+
+  /** The pair node at `segs` on one side (building only the nodes on the way), or null. */
+  function nodeAt(m, side, segs) {
+    var n = m.root, ix = side === 'l' ? 0 : 1;
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i];
+      for (;;) {
+        var k = kids(m, n), found = null;
+        for (var j = 0; j < k.length && !found; j++) {
+          var c = k[j];
+          if (typeof seg === 'number') {
+            if (c.kind === 'bucket') { if (c.lo[ix] !== null && c.lo[ix] <= seg && seg <= c.hi[ix]) found = c; }
+            else if (c.kind === 'item' && (ix ? c.ri : c.li) === seg) found = c;
+          } else if (c.kind === 'prop' && c.key === seg && (ix ? c.hasR : c.hasL)) found = c;
+        }
+        if (!found) return null;
+        n = found;
+        if (found.kind !== 'bucket') break;
+      }
+    }
+    return n;
+  }
+
+  // Does the node's chain of keys (innermost last) end with the term's parts?
+  function keyChainMatches(n, t) {
+    var keys = [];
+    for (var c = n; c && c.parent && keys.length < t.parts.length; c = c.parent) if (c.kind === 'prop') keys.unshift(c.key);
+    return pathMatches(t, keys);
+  }
+
+  // Escaped text with each term's ranges in its colour; the first term wins.
+  function markRuns(text, rs) {
+    if (!rs.length) return esc(text);
+    var col = new Int8Array(text.length).fill(-1), i, p;
+    for (i = 0; i < rs.length; i++) for (p = rs[i][0]; p < rs[i][1] && p < text.length; p++) if (col[p] < 0) col[p] = rs[i][2];
+    var h = '';
+    for (p = 0; p < text.length;) {
+      var c = col[p], q = p;
+      while (q < text.length && col[q] === c) q++;
+      var seg = esc(text.slice(p, q));
+      h += c < 0 ? seg : '<mark class="jp-hl jp-hl-' + c + '">' + seg + '</mark>';
+      p = q;
+    }
+    return h;
+  }
+  function keyHTML(q, n, label) {
+    if (!q) return esc(label);
+    var rs = [];
+    for (var i = 0; i < q.terms.length; i++) {
+      var t = q.terms[i], r = q.match === 'exact' ? (n.key === t.text ? [[0, label.length]] : null) : matchRanges(t, label, q.match);
+      if (!r && t.parts && keyChainMatches(n, t)) {
+        var last = t.parts[t.parts.length - 1];
+        r = q.match === 'exact' ? [[0, label.length]] : matchRanges({ text: last, lower: last.toLowerCase() }, label, q.match);
+      }
+      if (r) for (var j = 0; j < r.length; j++) rs.push([r[j][0], r[j][1], t.color]);
+    }
+    return markRuns(label, rs);
+  }
+  // A primitive's token ("text" with quotes for strings), its matches marked.
+  function tokenHTML(q, v, tok) {
+    if (!q) return esc(tok);
+    var str = typeof v === 'string', body = str ? v.slice(0, VALUE_MAX) : tok, off = str ? 1 : 0, rs = [];
+    for (var i = 0; i < q.terms.length; i++) {
+      var t = q.terms[i];
+      var r = q.match === 'exact' ? (String(v) === t.text ? [[0, body.length]] : null) : matchRanges(t, body, q.match);
+      if (r) for (var j = 0; j < r.length; j++) rs.push([r[j][0] + off, r[j][1] + off, t.color]);
+    }
+    return markRuns(tok, rs);
+  }
+
+  /* ==================================================================
      View (DOM): one controller drives both panels
      ================================================================== */
 
@@ -621,14 +847,35 @@
     return n[key];
   }
 
-  function valueHTML(v, sum, chg) {
+  // A collapsed row's summary, its matches marked so a closed record shows
+  // where they are. Exact: the whole token (a key, "a string", a number);
+  // fuzzy marks nothing here — across tokens it would point at nothing.
+  var TOKEN_BEFORE = '{[ ",', TOKEN_AFTER = '",}]:';
+  function sumHTML(q, sum) {
+    if (!q || q.match === 'fuzzy') return esc(sum);
+    var rs = [];
+    for (var i = 0; i < q.terms.length; i++) {
+      var t = q.terms[i], r = [];
+      if (q.match === 'contains') r = matchRanges(t, sum, 'contains') || [];
+      else {
+        for (var at = sum.indexOf(t.text); at >= 0 && r.length < 50; at = sum.indexOf(t.text, at + 1)) {
+          var end = at + t.text.length;
+          if ((at === 0 || TOKEN_BEFORE.indexOf(sum[at - 1]) >= 0) && (end === sum.length || TOKEN_AFTER.indexOf(sum[end]) >= 0)) r.push([at, end]);
+        }
+      }
+      for (var j = 0; j < r.length; j++) rs.push([r[j][0], r[j][1], t.color]);
+    }
+    return markRuns(sum, rs);
+  }
+
+  function valueHTML(v, sum, chg, q) {
     var h;
     if (isObj(v)) {
       h = (Array.isArray(v) && v.length ? '<span class="jp-count">(' + v.length + ')</span> ' : '') +
-          '<span class="jp-sum">' + esc(sum) + '</span>';
+          '<span class="jp-sum">' + sumHTML(q, sum) + '</span>';
     } else {
       var cls = typeof v === 'string' ? 'jp-s' : v === null ? 'jp-null' : typeof v === 'number' ? 'jp-n' : 'jp-b';
-      h = '<span class="' + cls + '">' + esc(token(v, VALUE_MAX)) + '</span>';
+      h = '<span class="' + cls + '">' + tokenHTML(q, v, token(v, VALUE_MAX)) + '</span>';
     }
     return chg ? '<span class="jp-chg">' + h + '</span>' : h;
   }
@@ -655,7 +902,7 @@
     C.open.r = C.open.l;
 
     function viewOf(s) {
-      return { side: C.linked ? null : s, open: C.open[s], changesOnly: C.changesOnly };
+      return { side: C.linked ? null : s, open: C.open[s], changesOnly: C.changesOnly, keep: (C.find && C.find.keep) || null };
     }
 
     function relayout() {
@@ -672,6 +919,103 @@
         paint(s);
       });
       if (hooks.onLayout) hooks.onLayout();
+    }
+
+    /* ---- Search ----------------------------------------------------------
+       The walk reads the parsed values, a slice at a time (12 ms), and keeps
+       up to HIT_MAX hits as paths; only ↑ ↓ and Filter turn a hit into tree
+       nodes (nodeAt). Linked panels show one row per pair, so a right-side
+       hit the left side has at the same place is not counted twice. */
+    var FILTER_MAX = 2000;
+    function reportFind() {
+      if (!hooks.onSearch) return;
+      var f = C.find;
+      hooks.onSearch(f ? { running: f.running, total: f.total, hits: f.hits.length, index: f.idx, counts: f.counts,
+                          capped: f.capped, terms: f.q.terms, show: f.show, filtered: f.filtered || 0 } : null);
+    }
+    function sameOnLeft(L, segs, terms, q) {
+      var v = L, keys = [];
+      for (var i = 0; i < segs.length; i++) {
+        if (!isObj(v) || !hasOwn(v, segs[i])) return false;
+        v = v[segs[i]];
+        if (typeof segs[i] === 'string') keys.push(segs[i]);
+      }
+      var last = segs.length && typeof segs[segs.length - 1] === 'string' ? segs[segs.length - 1] : null;
+      var t = termsFor(q, last, keys, v);
+      return !!t && t.join() === terms.join();
+    }
+    function setSearch(spec) {
+      C.findSpec = spec && spec.text && spec.text.trim() ? spec : null;
+      var token = C.findToken = (C.findToken || 0) + 1;
+      var q = C.findSpec && compileQuery(spec.text, spec.match);
+      if (!q || !C.model) { C.find = null; relayout(); reportFind(); return; }
+      var f = C.find = { q: q, show: spec.show === 'filter' ? 'filter' : 'highlight', hits: [], counts: q.terms.map(function () { return 0; }),
+                         total: 0, capped: false, running: true, idx: -1, keep: null };
+      relayout();                       // the rows on screen are marked at once
+      reportFind();
+      var m = C.model, walks = [], L = m.root.l, R = m.root.r;
+      if (m.root.hasL) walks.push(createSearchWalk(L, 'l', q, f, null));
+      if (m.root.hasR) walks.push(createSearchWalk(R, 'r', q, f,
+        m.root.hasL && C.linked ? function (segs, terms) { return sameOnLeft(L, segs, terms, q); } : null));
+      var w = 0;
+      (function slice() {
+        if (C.findToken !== token) return;               // replaced, cleared or a new model
+        var t0 = Date.now();
+        while (w < walks.length && Date.now() - t0 < 12) if (walks[w].step(2000)) w++;
+        if (w < walks.length) { reportFind(); nextSlice(slice); return; }
+        f.running = false;
+        if (f.show === 'filter') filterTo(f);
+        else relayout();
+        reportFind();
+      })();
+    }
+    // A MessageChannel task (progress.js yieldToUI): setTimeout is clamped,
+    // and throttled to seconds in a tab left alone — measured 1.2 s → 8 s.
+    function nextSlice(fn) {
+      if (typeof window !== 'undefined' && typeof window.yieldToUI === 'function') window.yieldToUI().then(fn);
+      else setTimeout(fn, 0);
+    }
+    // Filter: only the hits and the rows above them (and what is opened below a hit).
+    function filterTo(f) {
+      var keepIds = new Set(), hitIds = new Set(), n, c;
+      var upTo = Math.min(f.hits.length, FILTER_MAX);
+      for (var i = 0; i < upTo; i++) {
+        var h = f.hits[i];
+        n = nodeAt(C.model, h.side, h.segs);
+        if (!n) continue;
+        hitIds.add(n.id);
+        for (c = n; c; c = c.parent) keepIds.add(c.id);
+        for (c = n.parent; c; c = c.parent) {
+          if (C.linked || h.side === 'l') C.open.l.add(c.id);
+          if (!C.linked && h.side === 'r') C.open.r.add(c.id);
+        }
+      }
+      f.filtered = upTo;
+      f.keepIds = keepIds;
+      f.hitIds = hitIds;
+      f.keep = function (x) {
+        if (keepIds.has(x.id)) return true;
+        for (var a = x.parent; a; a = a.parent) if (hitIds.has(a.id)) return true;
+        return false;
+      };
+      relayout();
+    }
+    function findStep(dir) {
+      var f = C.find;
+      if (!f || !f.hits.length) return false;
+      for (var tries = 0; tries < f.hits.length; tries++) {
+        f.idx = f.idx < 0 ? (dir > 0 ? 0 : f.hits.length - 1) : (f.idx + dir + f.hits.length) % f.hits.length;
+        var h = f.hits[f.idx], n = nodeAt(C.model, h.side, h.segs);
+        if (!n) continue;
+        if (f.keepIds && !f.hitIds.has(n.id)) {       // past the filtered matches: show this one too
+          f.hitIds.add(n.id);
+          for (var c = n; c; c = c.parent) f.keepIds.add(c.id);
+        }
+        reveal(n, h.side);
+        reportFind();
+        return true;
+      }
+      return false;
     }
 
     function currentLevel() {
@@ -803,12 +1147,13 @@
         var ix = s === 'l' ? 0 : 1;
         return h + '<span class="jp-bucket">[' + n.lo[ix] + ' … ' + n.hi[ix] + ']</span></div>';
       }
-      if (n.kind === 'prop') h += '<span class="jp-key">' + esc(keyLabel(n.key)) + '</span><span class="jp-sep">: </span>';
+      var fq = C.find && C.find.q;
+      if (n.kind === 'prop') h += '<span class="jp-key">' + keyHTML(fq, n, keyLabel(n.key)) + '</span><span class="jp-sep">: </span>';
       else if (n.kind === 'item') h += '<span class="jp-key jp-ix">' + (s === 'l' ? n.li : n.ri) + '</span><span class="jp-sep">: </span>';
       var title = '';
       if (typeof v === 'string' && v.length > 60) title = ' title="' + esc(v.length > TITLE_MAX ? v.slice(0, TITLE_MAX) + '…' : v) + '"';
       return h + '<span class="jp-val"' + title + '>' +
-        valueHTML(v, container ? nodeSummary(n, s) : null, st === S.CHANGED && !container) + '</span></div>';
+        valueHTML(v, container ? nodeSummary(n, s) : null, st === S.CHANGED && !container, fq) + '</span></div>';
     }
 
     function rowAt(s, e) {
@@ -881,14 +1226,15 @@
       }
     }
 
-    function reveal(n) {
+    // only: in unlinked panels, reveal on that side alone.
+    function reveal(n, only) {
       for (var c = n.parent; c; c = c.parent) {
-        C.open.l.add(c.id);
-        if (!C.linked) C.open.r.add(c.id);
+        if (C.linked || only !== 'r') C.open.l.add(c.id);
+        if (!C.linked && only !== 'l') C.open.r.add(c.id);
       }
       relayout();
       SIDES.forEach(function (s) {
-        if (!C.shown[s]) return;
+        if (!C.shown[s] || (only && !C.linked && s !== only)) return;
         var target = n;
         if (!C.linked && !shownOn(n, s)) {           // not on this side: nearest ancestor that is
           while (target && !shownOn(target, s)) target = target.parent;
@@ -910,6 +1256,10 @@
       var page = Math.max(1, Math.floor(C.pane[s].scroll.clientHeight / ROW_H) - 1);
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (hooks.onNavKey) hooks.onNavKey(e.key === 'ArrowUp' ? -1 : 1);
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F') && hooks.onFindKey) {
+        hooks.onFindKey();
+      } else if (e.key === 'F3') {
+        findStep(e.shiftKey ? -1 : 1);
       } else if (e.altKey && (e.key === '-' || e.key === '+' || e.key === '=')) {
         stepLevel(e.key === '-' ? -1 : 1);
       } else if (e.key === 'ArrowDown') go(i + 1);
@@ -1034,6 +1384,7 @@
         var oldSel = { l: C.sel.l && C.sel.l.id, r: C.sel.r && C.sel.r.id };
         C.model = m;
         C.lastLevel = null;
+        if (C.findSpec) setTimeout(function () { if (C.model === m) setSearch(C.findSpec); }, 0);
         if (!m) return;
         if (fresh) {
           C.open.l.clear();
@@ -1053,6 +1404,7 @@
       setOptions: function (o) {
         if (o.linked !== undefined && o.linked !== C.linked) {
           C.linked = o.linked;
+          if (C.findSpec) setTimeout(function () { setSearch(C.findSpec); }, 0);
           C.open.r = C.linked ? C.open.l : new Set(C.open.l);
           if (C.linked) C.sel.r = C.sel.l;
         }
@@ -1088,6 +1440,9 @@
       },
       reveal: reveal,
       setLevel: setLevel,
+      /** {text, match: contains|exact|fuzzy, show: highlight|filter}; empty text clears. */
+      setSearch: setSearch,
+      findNext: function (dir) { return findStep(dir || 1); },
       /** The level the shown rows are open to, and whether a deeper one may exist. */
       level: currentLevel,
       stepLevel: stepLevel,
@@ -1125,6 +1480,10 @@
     autoExpand: autoExpand,
     expandAll: expandAll,
     expandToLevel: expandToLevel,
+    compileQuery: compileQuery,
+    matchRanges: matchRanges,
+    createSearchWalk: createSearchWalk,
+    nodeAt: nodeAt,
     levelOf: levelOf,
     openLevel: openLevel,
     collapseAll: collapseAll,

@@ -252,7 +252,9 @@ const newBranch = await BranchManager.createBranch("API v3", content);
   "previewLinkViews": true,      // the switch moves both panels together
   "previewLinkTree": true,       // one expansion / selection / scroll, gap rows; false = independent
   "previewChangesOnly": false,   // hide equal rows
-  "previewSticky": true          // pin the parents of the top row (VS Code sticky scroll)
+  "previewSticky": true,         // pin the parents of the top row (VS Code sticky scroll)
+  "previewSearchMatch": "contains", // Preview search: contains | exact | fuzzy (the query itself is not saved)
+  "previewSearchShow": "highlight"  // Preview search: highlight | filter
 }
 ```
 
@@ -341,11 +343,16 @@ window.JSONPreview
   .summary(v) / .keyLabel(k) / .token(v, max) / .bucketSize(n)  // Chrome's text rules
   .kids(m, n) / .status(m, n) / .visibleRows(m, view) / .autoExpand / .expandAll / .collapseAll
   .pathOf(n, side)      // parsePath syntax, so Keys / Show in Response can place it
-  .nextChange(m, from, dir) / .walk(m, fn)   // walk: depth-first, no DOM — the hook for Search (#31)
+  .nextChange(m, from, dir) / .walk(m, fn)   // walk: depth-first, no DOM
+  .compileQuery(text, match) // "a, b.c" → {terms[{text, color, parts, test}], match} | null
+  .matchRanges(term, s, match) // [[from, to)…] | null — what a row marks
+  .createSearchWalk(value, side, q, out, skip) // step(n) → done; out {hits[≤10k], counts[], total, capped}
+  .nodeAt(m, side, segs) // a walk hit's path → pair node (through buckets), or null
   .createController(hooks) // both panels' DOM: mount(side, host), setModel, setOptions({linked,
-                        //   changesOnly}), show(side, on), next(dir), reveal(n), expandRecursively,
-                        //   collapseChildren, focus. Hooks: onContextMenu, onCopy, onPaste,
-                        //   onNotice, onNavKey
+                        //   changesOnly, sticky}), show(side, on), next(dir), reveal(n), expandRecursively,
+                        //   collapseChildren, focus, setLevel / stepLevel / level, setSearch({text, match,
+                        //   show}), findNext(dir). Hooks: onContextMenu, onCopy, onPaste, onNotice,
+                        //   onNavKey, onLayout, onSearch, onFindKey
 
 // diff_view.js (v6) — pure presentation decisions (Diff Engine §13)
 window.DiffView
@@ -818,7 +825,7 @@ node tests/value_equiv.test.js    #  40 checks: equivalent-value rules, kind-3 a
 node tests/import_merge.test.js   #  15 checks: Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks: line → key / value / path, for the right-click menu
 node tests/format.test.js         #  33 checks: inline arrays (plain values on one line), alignment, line reader
-node tests/json_preview.test.js   #  95 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
+node tests/json_preview.test.js   # 122 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
 # and tests/selftest.html for the same assertions in a real browser (78 checks)
 ```
 
@@ -1124,7 +1131,7 @@ node tests/viewport_diff.test.js  #   4 checks — status-bar count stays line-b
 node tests/value_equiv.test.js    #  40 checks — equivalent-value rules, kind-3 alignment, row check
 node tests/import_merge.test.js   #  15 checks — Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks — line → key / value / path, for the right-click menu
-node tests/json_preview.test.js   #  95 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
+node tests/json_preview.test.js   # 122 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
 ```
 Plus `tests/selftest.html` (78 checks) for the same assertions in a real browser.
 The **data-integrity corpus blocks**: valid data must survive the repair chain unchanged.
@@ -1206,6 +1213,7 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 42. Word wrap on, a long changed value: hover a line in either panel — it gets a light tint and a left edge, its partner in the other panel a lighter one; a line only one side has marks nothing opposite (or its blank gap row with Block Diff). Same in Preview, linked
 43. Preview → − / + step the level one at a time (Level 1 = top-level keys), Collapse all returns to Level 1, Expand all ends on "Level N · all" with + disabled; on a large collection a level over 100,000 rows is refused with a notice naming the level shown
 44. Preview, Expand all, scroll a record's nested fields under the top — its parents (`data` › `3` › `user` …) stay pinned in both panels, the same rows; click one — it scrolls to the top and is selected; at the top nothing is pinned; Settings → Preview → *Pin parent rows* off removes them
+45. Preview, type `paris, ann` in Find — both trees mark the two terms in two colours (keys, values and closed summaries), the chips count each; Enter / ↓ walk the matches and open their parents, Shift+Enter goes back, Escape clears. Options ▾ → Exact: `Paris` no longer matches `paris`; Fuzzy: `nyc` finds New York City; Filter: only matching rows and their parents, "2,000 of N shown" past 2,000. Reload — Match and Show come back, the query does not
 
 ## Common Tasks
 
@@ -1647,7 +1655,27 @@ re-diffs anything.
   toggles move it; "· all" once a step proved nothing is deeper. Changes only → only changed branches open.
   Node: 66,682 records, level 2 427 ms the first time (pairing the records, as opening `data` by hand), 7 ms
   after; level 3 over the cap stops in 79 ms. Node cache name is `n.level` — `n.lv` is an array node's left values.
-- **Status:** `tests/json_preview.test.js` 95 checks. Checked in the app (light/dark, linked/unlinked, Changes only, menu, fallback, settings reload) and on 2 × 30.1 MB / 66,682 records: toggle 4–9 ms, next difference ~20 ms, Expand all 84 ms to the cap.
+- **Search** (result bar while Preview shows; Ctrl+F in the tree): one field for both panels. `a, b` = two terms,
+  each its own colour (`--jp-hl-0…5`, none of them the diff's red or green), with a count per term. Match
+  Contains (any case) · Exact (the whole key or value) · Fuzzy (letters in order within `3n+4` chars:
+  `nyc` → New York City); Show Highlight · Filter (the matches, the rows above them, what opens below). A term
+  with a dot is also a key path: `user.city` finds key `city` under `user`, indices skipped.
+  - **The walk reads parsed values, not tree nodes** (`createSearchWalk`): a 30 MB side is > 1 M values, and
+    pairing a whole collection to search it would cost seconds. Memory O(depth); 12 ms slices yielded through
+    `yieldToUI` (MessageChannel) — with `setTimeout` a tab left alone was throttled from 1.2 s to 8 s.
+  - Hits are kept as paths (first 10,000; counting goes on); ↑ ↓ / Enter turn one into a node (`nodeAt`) and
+    reveal it. Filter resolves the first `FILTER_MAX` (2,000) and says so: "2,000 of 3,000 shown"; stepping
+    past them adds that match to the filter.
+  - Linked panels show one row per pair, so a right-side match is not counted again when the LEFT document
+    matches the same terms at the same path. By path, not by pairing: after an insertion the rest of the
+    right side counts on its own.
+  - Rows mark keys, primitive values and collapsed summaries (Exact: whole tokens; Fuzzy: not in summaries).
+    The query is not saved; Match and Show are.
+  - Measured: 30 MB side (66,682 records) in Chrome 0.18–0.26 s, no task over 50 ms. Node, 2 × 100 MB
+    (444,544 records, 8.9 M values): 3.5–5.1 s in 12–14 ms slices (was 5.2–6.9 s before key caching and
+    RegExp tests). The first ↓ into a collection that was never opened pairs its records once (as opening it
+    by hand does).
+- **Status:** `tests/json_preview.test.js` 122 checks. Checked in the app (light/dark, linked/unlinked, Changes only, menu, fallback, settings reload) and on 2 × 30.1 MB / 66,682 records: toggle 4–9 ms, next difference ~20 ms, Expand all 84 ms to the cap.
 
 ### 9 / 10. Large collections — our own record matching + field model + windowed render
 - **Symptom (two separate reports, same root cause):** large CSV-derived JSON either froze the

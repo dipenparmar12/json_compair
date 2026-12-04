@@ -114,6 +114,7 @@
         <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
         <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/></symbol>
         <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></symbol>
         <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
         <symbol id="i-expand-all" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
         <symbol id="i-collapse-all" viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></symbol>
@@ -641,6 +642,47 @@
         <div class="compare-right" role="group" aria-label="Inspect the differences">
           <!-- Shown only while a panel is in Preview: they change what the trees show. -->
           <span id="preview-tools" class="preview-tools" hidden>
+            <!-- Search the tree: "a, b" = two terms, each its own colour. -->
+            <span class="menu-anchor pv-find" role="search">
+              <label class="pv-find-box">
+                <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="preview-search" type="search" autocomplete="off" spellcheck="false"
+                       placeholder="Find — a, b for more" aria-label="Find keys and values in the tree (Ctrl+F)"
+                       title="Find keys and values. Separate terms with commas; each gets its own colour. a.b finds key b inside a.">
+                <span id="preview-search-count" class="pv-find-count" aria-live="polite"></span>
+              </label>
+              <span id="preview-search-terms" class="pv-find-terms" hidden></span>
+              <button id="btn-preview-find-prev" class="btn btn-ghost btn-icon" title="Previous match (Shift+Enter)" aria-label="Previous match" disabled>
+                <svg class="i"><use href="#i-arrow-up"/></svg>
+              </button>
+              <button id="btn-preview-find-next" class="btn btn-ghost btn-icon" title="Next match (Enter, F3)" aria-label="Next match" disabled>
+                <svg class="i"><use href="#i-arrow-down"/></svg>
+              </button>
+              <button id="btn-preview-find-menu" class="btn btn-ghost btn-icon" title="Search options" aria-label="Search options"
+                      aria-haspopup="true" aria-expanded="false">
+                <svg class="i"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div id="preview-search-panel" class="dropdown-panel pv-find-panel" style="display: none;">
+                <div class="pv-find-row">
+                  <span class="pv-find-label" id="pv-find-match-label">Match</span>
+                  <span class="pv-seg" data-opt="previewSearchMatch" role="group" aria-labelledby="pv-find-match-label">
+                    <button type="button" data-v="contains" title="Anywhere in a key or value, any case">Contains</button>
+                    <button type="button" data-v="exact" title="The whole key or value, same case">Exact</button>
+                    <button type="button" data-v="fuzzy" title="Its letters in order, close together: nyc → New York City">Fuzzy</button>
+                  </span>
+                </div>
+                <div class="pv-find-row">
+                  <span class="pv-find-label" id="pv-find-show-label">Show</span>
+                  <span class="pv-seg" data-opt="previewSearchShow" role="group" aria-labelledby="pv-find-show-label">
+                    <button type="button" data-v="highlight" title="Mark matches in the full tree">Highlight</button>
+                    <button type="button" data-v="filter" title="Show only matching rows and the rows above them">Filter</button>
+                  </span>
+                </div>
+                <p class="pv-find-hint">Separate terms with commas — each gets its own colour.
+                  <code>user.city</code> finds the key <code>city</code> inside <code>user</code>.
+                  Enter / Shift+Enter step through matches, Escape clears.</p>
+              </div>
+            </span>
             <button id="btn-preview-link" class="btn btn-ghost" aria-pressed="true"
                     title="Linked: both trees open, select and scroll together, row for row. Off: each panel on its own.">
               <svg class="i"><use href="#i-link"/></svg><span class="btn-label">Link</span>
@@ -1617,7 +1659,7 @@
       // toggle now closes the rest first.
       // ---------------------------------------------------------------------
       const MENU_PANEL_IDS = ['format-panel', 'sort-panel', 'settings-panel',
-                              'ignore-panel', 'extra-settings-panel'];
+                              'ignore-panel', 'extra-settings-panel', 'preview-search-panel'];
 
       function closeMenus(exceptId) {
         for (const id of MENU_PANEL_IDS) {
@@ -8379,7 +8421,9 @@
           onPaste: (side, text) => ingestContent(text, side, {}),
           onNotice: (kind, msg) => showNotice(kind, msg, { key: 'preview', timeout: 5000 }),
           onNavKey: (dir) => goToDiff(dir),
-          onLayout: () => syncPreviewLevel()
+          onLayout: () => syncPreviewLevel(),
+          onSearch: (st) => showPreviewSearch(st),
+          onFindKey: () => { const i = document.getElementById('preview-search'); i.focus(); i.select(); }
         });
         const open = SettingsManager.get('previewOpen');
         const last = SettingsManager.get('previewView') || {};
@@ -8404,9 +8448,104 @@
         document.getElementById('btn-preview-level-up').addEventListener('click', () => previewCtl.stepLevel(1));
         document.getElementById('btn-preview-collapse-all').addEventListener('click', () => previewCtl.setLevel(1));
         document.getElementById('btn-preview-expand-all').addEventListener('click', () => previewCtl.setLevel(Infinity));
+        initPreviewSearch();
         mountPreviewPanes();
         syncPreviewControls();
         schedulePreviewRefresh(0);
+      }
+
+      // ---- Search in the tree ------------------------------------------------
+      // One query for both panels. The model does the work (json_preview.js
+      // "Search"); this only feeds it the text and options and draws the result.
+      function initPreviewSearch() {
+        const input = document.getElementById('preview-search');
+        const menuBtn = document.getElementById('btn-preview-find-menu');
+        const panel = document.getElementById('preview-search-panel');
+        if (!input || !panel) return;
+        let timer = 0;
+        const run = () => {
+          clearTimeout(timer);
+          timer = 0;
+          previewCtl.setSearch({
+            text: input.value,
+            match: SettingsManager.get('previewSearchMatch') || 'contains',
+            show: SettingsManager.get('previewSearchShow') || 'highlight'
+          });
+        };
+        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === 'F3') {
+            e.preventDefault();
+            if (timer) run();                 // the last keystroke's search first
+            previewCtl.findNext(e.shiftKey ? -1 : 1);
+          } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            if (input.value) { input.value = ''; run(); }
+            else previewCtl.focus(previewShown('left') ? 'left' : 'right');
+          }
+        });
+        document.getElementById('btn-preview-find-prev').addEventListener('click', () => previewCtl.findNext(-1));
+        document.getElementById('btn-preview-find-next').addEventListener('click', () => previewCtl.findNext(1));
+        menuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = panel.style.display !== 'none';
+          closeMenus('preview-search-panel');
+          panel.style.display = open ? 'none' : 'block';
+          menuBtn.setAttribute('aria-expanded', String(!open));
+        });
+        document.addEventListener('click', (e) => {
+          if (panel.style.display !== 'none' && !panel.contains(e.target) && !menuBtn.contains(e.target)) {
+            panel.style.display = 'none';
+            menuBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+        panel.querySelectorAll('.pv-seg button').forEach((b) => {
+          b.addEventListener('click', () => {
+            SettingsManager.set(b.parentElement.dataset.opt, b.dataset.v);
+            syncPreviewSearchOptions();
+            if (input.value.trim()) run();
+          });
+        });
+        syncPreviewSearchOptions();
+      }
+
+      function syncPreviewSearchOptions() {
+        document.querySelectorAll('#preview-search-panel .pv-seg').forEach((seg) => {
+          const v = SettingsManager.get(seg.dataset.opt) || seg.querySelector('button').dataset.v;
+          seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+        });
+      }
+
+      // Counter, per-term chips (two or more terms) and the step buttons.
+      function showPreviewSearch(st) {
+        const count = document.getElementById('preview-search-count');
+        const chips = document.getElementById('preview-search-terms');
+        if (!count) return;
+        const n = (x) => x.toLocaleString();
+        let text = '', title = '';
+        if (st) {
+          const more = st.running ? '…' : '';
+          const partial = st.show === 'filter' && !st.running && st.filtered < st.total;
+          if (!st.total && !st.running) text = 'No matches';
+          else if (st.index >= 0) text = `${n(st.index + 1)} / ${n(st.total)}${more}`;
+          else if (partial) text = `${n(st.filtered)} of ${n(st.total)} shown`;
+          else text = `${n(st.total)}${more}`;
+          if (st.capped) title = `↑ ↓ step through the first ${n(st.hits)} matches`;
+          if (st.show === 'filter' && !st.running && st.filtered < st.total) {
+            title = (title ? title + '. ' : '') + `Filter shows the first ${n(st.filtered)} matches`;
+          }
+        }
+        count.textContent = text;
+        count.title = title;
+        count.dataset.none = String(!!st && !st.total && !st.running);
+        const many = !!st && st.terms.length > 1;
+        chips.hidden = !many;
+        chips.innerHTML = many ? st.terms.map((t, i) =>
+          `<span class="pv-term" title="${escapeHtml(t.text)}: ${n(st.counts[i])} matches"><i class="jp-hl jp-hl-${t.color}"></i>` +
+          `${escapeHtml(t.text)} <b>${n(st.counts[i])}</b></span>`).join('') : '';
+        const can = !!st && st.hits > 0;
+        document.getElementById('btn-preview-find-prev').disabled = !can;
+        document.getElementById('btn-preview-find-next').disabled = !can;
       }
 
       // The level read-out and which steps are possible, after every relayout.

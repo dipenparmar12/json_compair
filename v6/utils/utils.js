@@ -328,6 +328,8 @@
       previewLinkTree: true,     // both trees expand, select and scroll together
       previewChangesOnly: false, // Preview hides rows that are equal on both sides
       previewSticky: true,       // Preview pins the parents of the top row
+      previewSearchMatch: "contains", // Preview search: 'contains' | 'exact' | 'fuzzy'
+      previewSearchShow: "highlight", // Preview search: 'highlight' | 'filter'
     },
 
     loadAll: function () {

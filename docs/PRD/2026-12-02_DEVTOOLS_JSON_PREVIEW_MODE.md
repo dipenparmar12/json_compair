@@ -3,7 +3,7 @@
 - **Document ID:** `2026-12-02_DEVTOOLS_JSON_PREVIEW_MODE`
 - **Created:** `2026-12-02 19:11 +05:30` · **Revised:** `2026-12-04` (research, decisions, plan, implementation, measurements)
 - **Status:** Implemented in `v6/` and verified in the browser (2026-12-04) — not yet committed
-- **Issue:** GitHub #32 · **Next:** Universal Search (#31) builds on the model API in §6.4
+- **Issue:** GitHub #32 · **Next:** Universal Search (#31) — Preview's part is done (§6.4); the Response editors remain
 - **Target App:** `v6/` (CodeMirror 6 — primary application; `v5/` out of scope for v1)
 
 ---
@@ -149,7 +149,9 @@ Read from source on 2026-12-04, not from memory. File paths are in each project'
 - **Navigation:** the existing ↑ ↓ buttons and Alt+↑ / Alt+↓ act on the tree while both panels are in Preview.
 
 ### 6.4 Model API for search (#31)
-`JSONPreview.walk(model, fn)` visits pair nodes depth-first without building DOM; the controller's `reveal(node)` expands the ancestors, scrolls and selects. Search will match against keys and values in the model (as Chrome does, §4.1) and reveal hits — no DOM search, no redesign.
+`JSONPreview.walk(model, fn)` visits pair nodes depth-first without building DOM; the controller's `reveal(node)` expands the ancestors, scrolls and selects.
+
+**Built (2026-12-05):** search in Preview walks the PARSED values rather than pair nodes (`createSearchWalk`) — pairing a 66,682-record collection only to search it costs ~0.3–2.4 s, and the walk needs none of it. Hits are paths; `nodeAt(model, side, path)` turns one into a node when ↑ ↓ or Filter needs it, and `reveal` does the rest. Several terms (`a, b`), one colour each; Contains / Exact / Fuzzy; Highlight / Filter; `a.b` as a key path. Behaviour, limits and numbers: CLAUDE.md, Diff Engine §17 "Search".
 
 ---
 
@@ -193,7 +195,7 @@ All six done (2026-12-04).
 5. **P2 — Settings:** Settings → Preview section, persisted and restored (round-trip rule, CLAUDE.md §2b).
 6. **P3 — Scale verification and docs:** §11 numbers, CLAUDE.md section, manual checklist items.
 
-Follow-ups (not v1): lossless big numbers; per-key sort toggle (Chrome's "Sort properties alphabetically"); Search (#31) on §6.4.
+Follow-ups (not v1): lossless big numbers; per-key sort toggle (Chrome's "Sort properties alphabetically"); the same multi-term search in the Response editors (#31).
 
 ---
 
