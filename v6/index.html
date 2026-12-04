@@ -353,6 +353,14 @@
                 </div>
               </label>
 
+              <label class="setting-row">
+                <input type="checkbox" id="setting-preview-sticky" checked />
+                <div class="setting-text">
+                  <div class="setting-title">Pin parent rows while scrolling</div>
+                  <div class="setting-desc">The objects and arrays the top row is inside stay at the top of the panel (up to 5), so you always see where you are. Click one to go to it.</div>
+                </div>
+              </label>
+
               <div class="settings-section-title settings-section-divided">DIFF VIEW SETTINGS</div>
               
               <label class="setting-row">
@@ -3371,6 +3379,8 @@
           setPreviewOption('previewLinkTree', e.target.checked));
         document.getElementById('setting-preview-changes-only').addEventListener('change', (e) =>
           setPreviewOption('previewChangesOnly', e.target.checked));
+        document.getElementById('setting-preview-sticky').addEventListener('change', (e) =>
+          setPreviewOption('previewSticky', e.target.checked));
 
         // Performance mode settings
         initializePerformanceSettings();
@@ -8379,7 +8389,8 @@
         }
         previewCtl.setOptions({
           linked: SettingsManager.get('previewLinkTree') !== false,
-          changesOnly: SettingsManager.get('previewChangesOnly') === true
+          changesOnly: SettingsManager.get('previewChangesOnly') === true,
+          sticky: SettingsManager.get('previewSticky') !== false
         });
 
         document.querySelectorAll('.pv-switch button').forEach((b) => {
@@ -8455,7 +8466,8 @@
         if (previewCtl) {
           previewCtl.setOptions({
             linked: SettingsManager.get('previewLinkTree') !== false,
-            changesOnly: SettingsManager.get('previewChangesOnly') === true
+            changesOnly: SettingsManager.get('previewChangesOnly') === true,
+            sticky: SettingsManager.get('previewSticky') !== false
           });
         }
         syncPreviewControls();
@@ -8469,6 +8481,7 @@
         set('setting-preview-link-views', 'checked', g('previewLinkViews') !== false);
         set('setting-preview-link-tree', 'checked', g('previewLinkTree') !== false);
         set('setting-preview-changes-only', 'checked', g('previewChangesOnly') === true);
+        set('setting-preview-sticky', 'checked', g('previewSticky') !== false);
         const link = document.getElementById('btn-preview-link');
         if (link) link.setAttribute('aria-pressed', String(g('previewLinkTree') !== false));
         const only = document.getElementById('btn-preview-changes');

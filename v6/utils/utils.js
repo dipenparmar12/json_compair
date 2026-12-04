@@ -327,6 +327,7 @@
       previewLinkViews: true,    // switching one panel's view switches the other
       previewLinkTree: true,     // both trees expand, select and scroll together
       previewChangesOnly: false, // Preview hides rows that are equal on both sides
+      previewSticky: true,       // Preview pins the parents of the top row
     },
 
     loadAll: function () {

@@ -48,6 +48,7 @@
   var TITLE_MAX = 10000;              // Chrome: maxRenderableStringLength
   var VALUE_MAX = 1000;               // chars put in a row (CSS ellipsis shows less)
   var ROW_H = 18, INDENT = 14, OVERSCAN = 20;
+  var STICKY_MAX = 5;                 // VS Code: editor.stickyScroll.maxLineCount
 
   var S = { NONE: 0, EQUAL: 1, CHANGED: 2, LEFT: 3, RIGHT: 4, IGNORED: 5 };
   var SEP = '\u0000';
@@ -648,6 +649,7 @@
       rows: { l: [], r: [] },
       pane: { l: null, r: null },
       shown: { l: false, r: false },
+      sticky: true,                // pin the parents of the top row (VS Code sticky scroll)
       hover: { s: null, i: -1 }   // linked: the row under the pointer, marked in the other panel
     };
     C.open.r = C.open.l;
@@ -718,9 +720,46 @@
       for (var i = start; i < end; i++) html += rowHTML(m, rows[i], s, i, rows[i] === sel, side);
       P.layer.innerHTML = html;
       markPair();
+      paintSticky(s, start);
       var selIdx = sel ? rows.indexOf(sel) : -1;
       if (selIdx >= start && selIdx < end) P.scroll.setAttribute('aria-activedescendant', 'jp-' + s + '-' + selIdx);
       else P.scroll.removeAttribute('aria-activedescendant');
+    }
+
+    // The parents of the top rows stay pinned while their children scroll by,
+    // VS Code's rule: the pinned row at height d is the depth-d parent of the
+    // row underneath that height, as long as it continues the chain above it.
+    // Ancestors come before their descendants in the row list, so a pinned row
+    // is always one that has scrolled under the header. The root is never
+    // pinned — its summary is the whole document.
+    function stickyFor(s) {
+      var rows = C.rows[s], t = Math.floor(C.pane[s].scroll.scrollTop / ROW_H), chain = [];
+      for (var d = 0; d < STICKY_MAX; d++) {
+        var n = rows[t + d], anc = [];
+        if (!n) break;
+        for (var c = n.parent; c && c.parent; c = c.parent) anc.push(c);
+        anc.reverse();
+        if (anc.length <= d || (d > 0 && anc[d - 1] !== chain[d - 1])) break;
+        chain.push(anc[d]);
+      }
+      return chain;
+    }
+    function paintSticky(s, start) {
+      var P = C.pane[s];
+      var chain = C.sticky ? stickyFor(s) : [];
+      if (!chain.length) { P.sticky.hidden = true; return; }
+      var rows = C.rows[s], side = C.linked ? null : s, html = '';
+      // The rows' indices: their ancestors sit within the last few hundred rows
+      // above the top, so search back from it instead of from 0.
+      var i = Math.floor(P.scroll.scrollTop / ROW_H) + chain.length;
+      for (var k = chain.length - 1; k >= 0; k--) {
+        while (i >= 0 && rows[i] !== chain[k]) i--;
+        html = rowHTML(C.model, chain[k], s, i, false, side, k * ROW_H) + html;
+      }
+      P.sticky.innerHTML = html;
+      P.sticky.style.height = (chain.length * ROW_H) + 'px';
+      P.sticky.style.right = (P.scroll.offsetWidth - P.scroll.clientWidth) + 'px';
+      P.sticky.hidden = false;
     }
 
     // Linked panels show the same row at the same index: the row under the
@@ -742,9 +781,10 @@
       if (el) el.classList.add('is-pair-hover');
     }
 
-    function rowHTML(m, n, s, i, selected, side) {
+    function rowHTML(m, n, s, i, selected, side, pinnedTop) {
       var has = s === 'l' ? n.hasL : n.hasR;
-      var style = 'top:' + (i * ROW_H) + 'px';
+      var pinned = pinnedTop !== undefined;
+      var style = 'top:' + (pinned ? pinnedTop : i * ROW_H) + 'px';
       if (!has) return '<div class="jp-row jp-gap" style="' + style + '" data-i="' + i + '" aria-hidden="true"></div>';
       var st = status(m, n), v = valueOf(n, s), cls = 'jp-row';
       var canOpen = openableOn(n, s) || (!side && openable(n, null));
@@ -752,7 +792,7 @@
       if (selected) cls += ' is-sel';
       if (st === S.LEFT || st === S.RIGHT) cls += ' jp-only';
       if (st === S.IGNORED) cls += ' jp-ign';
-      var h = '<div class="' + cls + '" role="treeitem" id="jp-' + s + '-' + i + '" data-i="' + i + '"' +
+      var h = '<div class="' + cls + '"' + (pinned ? '' : ' role="treeitem" id="jp-' + s + '-' + i + '"') + ' data-i="' + i + '"' +
         ' aria-level="' + (n.depth + 1) + '"' + (canOpen ? ' aria-expanded="' + isOpen + '"' : '') +
         (selected ? ' aria-selected="true"' : '') +
         ' style="' + style + ';padding-left:' + (4 + n.depth * INDENT) + 'px">';
@@ -916,9 +956,21 @@
       el.dataset.side = sideName;
       el.hidden = !C.shown[s];
       el.innerHTML = '<div class="jp-scroll" tabindex="0" role="tree" aria-label="' +
-        (s === 'l' ? 'Left' : 'Right') + ' panel preview"><div class="jp-spacer"><div class="jp-layer"></div></div></div>';
+        (s === 'l' ? 'Left' : 'Right') + ' panel preview"><div class="jp-spacer"><div class="jp-layer"></div></div></div>' +
+        '<div class="jp-sticky" hidden title="Click to go to this row"></div>';
       host.appendChild(el);
-      var P = { el: el, host: host, scroll: el.firstChild, spacer: el.firstChild.firstChild, layer: el.firstChild.firstChild.firstChild, raf: 0, expect: null };
+      var P = { el: el, host: host, scroll: el.firstChild, spacer: el.firstChild.firstChild, layer: el.firstChild.firstChild.firstChild,
+                sticky: el.lastChild, raf: 0, expect: null };
+      // A pinned row goes to its own row: scrolled to the top, selected.
+      P.sticky.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      P.sticky.addEventListener('click', function (e) {
+        var row = e.target.closest('.jp-row');
+        var n = row && C.rows[s][+row.dataset.i];
+        if (!n) return;
+        P.scroll.scrollTop = (+row.dataset.i) * ROW_H;
+        select(s, n);
+        P.scroll.focus({ preventScroll: true });
+      });
       C.pane[s] = P;
       host.classList.toggle('is-preview', C.shown[s]);
 
@@ -1005,6 +1057,7 @@
           if (C.linked) C.sel.r = C.sel.l;
         }
         if (o.changesOnly !== undefined) C.changesOnly = !!o.changesOnly;
+        if (o.sticky !== undefined) C.sticky = !!o.sticky;
         relayout();
       },
       show: function (sideName, on) {

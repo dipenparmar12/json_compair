@@ -251,7 +251,8 @@ const newBranch = await BranchManager.createBranch("API v3", content);
   "previewView": { "left": "response", "right": "response" }, // each panel's current view
   "previewLinkViews": true,      // the switch moves both panels together
   "previewLinkTree": true,       // one expansion / selection / scroll, gap rows; false = independent
-  "previewChangesOnly": false    // hide equal rows
+  "previewChangesOnly": false,   // hide equal rows
+  "previewSticky": true          // pin the parents of the top row (VS Code sticky scroll)
 }
 ```
 
@@ -1204,6 +1205,7 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 41. Invalid or empty JSON on a side — that side shows Response and the switch says why; fix it and Preview returns. Settings → Preview: set each of the four options, reload, the controls come back set
 42. Word wrap on, a long changed value: hover a line in either panel — it gets a light tint and a left edge, its partner in the other panel a lighter one; a line only one side has marks nothing opposite (or its blank gap row with Block Diff). Same in Preview, linked
 43. Preview → − / + step the level one at a time (Level 1 = top-level keys), Collapse all returns to Level 1, Expand all ends on "Level N · all" with + disabled; on a large collection a level over 100,000 rows is refused with a notice naming the level shown
+44. Preview, Expand all, scroll a record's nested fields under the top — its parents (`data` › `3` › `user` …) stay pinned in both panels, the same rows; click one — it scrolls to the top and is selected; at the top nothing is pinned; Settings → Preview → *Pin parent rows* off removes them
 
 ## Common Tasks
 
@@ -1634,6 +1636,10 @@ re-diffs anything.
 - **Glue:** `initPreview`, `setPreviewView`, `applyOpenPreference` (ingest + branch switch), `schedulePreviewRefresh` (first line of `updateDiffStatus`), `openPreviewMenu` (feeds the existing `contextActions` a Preview context; `ctx.isPreview` hides editor-only actions), `showPreviewNodeInResponse` → `revealKeyPath`. ↑ ↓ route to `previewCtl.next` while a panel shows Preview.
 - **Lesson — never repaint between mousedown and click.** The browser drops a `click` whose target was detached; selection is marked in place (`markSel`), not by repainting rows.
 - **No work while nobody looks:** with both panels in Response, the refresh is an O(1) check.
+- **Pinned parents** (`previewSticky`, Settings → Preview; `stickyFor` / `paintSticky`): VS Code's rule — the pinned row
+  at height d is the depth-d parent of the row under that height, while it continues the chain above; up to
+  `STICKY_MAX` (5); never the root. An overlay (`.jp-sticky`) outside the scroller, repainted with the rows;
+  pinned rows carry no id/role (the tree's rows do). Click → that row at the top, selected.
 - **Levels** (result bar while Preview shows: Collapse all · − *Level N* + · Expand all; Alt+− / Alt++ in the tree):
   `expandToLevel(m, level, open, side, filter)` opens exactly N JSON levels (root's keys = level 1). Buckets are
   not a level — they open with their array. A level opens whole or not at all within the 100,000-row cap, and
