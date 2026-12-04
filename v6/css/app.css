@@ -2049,6 +2049,34 @@ button:disabled,
     .cm-recordFlash { animation: none; }
 }
 
+/* --- Hover pairing --------------------------------------------------------
+   The line under the pointer, and (lighter) the line it corresponds to in the
+   other panel. Painted as background IMAGES so they sit over the diff's own
+   line colour instead of replacing it; a thin edge on the left says "this
+   one" without covering text. Blue-gray: red and green mean removed/added. */
+:root {
+    --hover-line: rgba(74, 144, 217, 0.10);
+    --hover-pair: rgba(74, 144, 217, 0.05);
+    --hover-edge: rgba(74, 144, 217, 0.70);
+    --hover-pair-edge: rgba(74, 144, 217, 0.32);
+}
+[data-theme="dark"] {
+    --hover-line: rgba(120, 170, 235, 0.13);
+    --hover-pair: rgba(120, 170, 235, 0.065);
+    --hover-edge: rgba(120, 170, 235, 0.75);
+    --hover-pair-edge: rgba(120, 170, 235, 0.35);
+}
+.cm-line.cm-hoverLine {
+    background-image:
+        linear-gradient(to right, var(--hover-edge) 0 2px, transparent 2px),
+        linear-gradient(var(--hover-line), var(--hover-line)) !important;
+}
+.cm-line.cm-hoverPair {
+    background-image:
+        linear-gradient(to right, var(--hover-pair-edge) 0 2px, transparent 2px),
+        linear-gradient(var(--hover-pair), var(--hover-pair)) !important;
+}
+
 /* ============================================================
    Processing panel — progress / ETA / cancel for long operations
    Non-blocking by design: it floats above the editors, never covers
@@ -4317,7 +4345,17 @@ button:disabled,
     cursor: default;
     user-select: text;
 }
-.jp-row:hover { background: var(--bg-hover); }
+/* Hover: the same marks as the editor's hover pairing (see "Hover pairing"). */
+.jp-row:hover {
+    background-image:
+        linear-gradient(to right, var(--hover-edge) 0 2px, transparent 2px),
+        linear-gradient(var(--hover-line), var(--hover-line));
+}
+.jp-row.is-pair-hover {
+    background-image:
+        linear-gradient(to right, var(--hover-pair-edge) 0 2px, transparent 2px),
+        linear-gradient(var(--hover-pair), var(--hover-pair));
+}
 .jp-row.is-sel { background: var(--jp-sel); }
 .jp-scroll:focus .jp-row.is-sel { background: var(--jp-sel-focus); }
 

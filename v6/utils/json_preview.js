@@ -593,7 +593,8 @@
       rows: { l: [], r: [] },
       pane: { l: null, r: null },
       shown: { l: false, r: false },
-      syncing: false
+      syncing: false,
+      hover: { s: null, i: -1 }   // linked: the row under the pointer, marked in the other panel
     };
     C.open.r = C.open.l;
 
@@ -626,9 +627,29 @@
       var sel = C.sel[s], html = '', side = C.linked ? null : s;
       for (var i = start; i < end; i++) html += rowHTML(m, rows[i], s, i, rows[i] === sel, side);
       P.layer.innerHTML = html;
+      markPair();
       var selIdx = sel ? rows.indexOf(sel) : -1;
       if (selIdx >= start && selIdx < end) P.scroll.setAttribute('aria-activedescendant', 'jp-' + s + '-' + selIdx);
       else P.scroll.removeAttribute('aria-activedescendant');
+    }
+
+    // Linked panels show the same row at the same index: the row under the
+    // pointer gets a lighter twin in the other panel, so the eye can cross.
+    function setHover(s, i) {
+      if (!C.linked) i = -1;
+      if (C.hover.s === s && C.hover.i === i) return;
+      var was = C.hover.s ? C.pane[C.hover.s === 'l' ? 'r' : 'l'] : null;
+      var old = was && was.layer.querySelector('.is-pair-hover');
+      if (old) old.classList.remove('is-pair-hover');
+      C.hover = { s: i >= 0 ? s : null, i: i };
+      markPair();
+    }
+    function markPair() {
+      var h = C.hover;
+      if (!h.s || h.i < 0) return;
+      var P = C.pane[h.s === 'l' ? 'r' : 'l'];
+      var el = P && C.shown[h.s === 'l' ? 'r' : 'l'] && P.layer.querySelector('[data-i="' + h.i + '"]');
+      if (el) el.classList.add('is-pair-hover');
     }
 
     function rowHTML(m, n, s, i, selected, side) {
@@ -838,6 +859,11 @@
         select(s, hit.n);
         if (hooks.onContextMenu) hooks.onContextMenu(NAME[s], hit.n, e.clientX, e.clientY);
       });
+      P.scroll.addEventListener('mousemove', function (e) {
+        var row = e.target.closest ? e.target.closest('.jp-row') : null;
+        setHover(s, row ? +row.dataset.i : -1);
+      });
+      P.scroll.addEventListener('mouseleave', function () { setHover(s, -1); });
       P.scroll.addEventListener('keydown', function (e) { onKey(s, e); });
       P.scroll.addEventListener('focus', function () {
         if (!C.sel[s] && C.rows[s].length) select(s, C.rows[s][0]);

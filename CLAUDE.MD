@@ -1202,6 +1202,7 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 39. Preview on a changed pair: changed values tinted, one-sided rows tinted with a blank row opposite, a dot on collapsed parents that hold changes; ↓ walks the differences; **Changes only** hides every equal row; **Link** off — each panel expands and scrolls on its own
 40. Right-click a Preview row — Copy key / value / both / path, Expand recursively, Collapse children, **Show in Response** lands on that line (also inside a record of a `{data:[…]}` envelope); a 250-item array opens as `[0 … 99] [100 … 199] [200 … 249]`
 41. Invalid or empty JSON on a side — that side shows Response and the switch says why; fix it and Preview returns. Settings → Preview: set each of the four options, reload, the controls come back set
+42. Word wrap on, a long changed value: hover a line in either panel — it gets a light tint and a left edge, its partner in the other panel a lighter one; a line only one side has marks nothing opposite (or its blank gap row with Block Diff). Same in Preview, linked
 
 ## Common Tasks
 
@@ -1553,6 +1554,17 @@ re-diffs anything.
   modified lines show only the neutral line tint and the gutter bar.
 - Not built from the request: separate controls for property-name emphasis, value emphasis,
   unchanged context and added/removed treatment — the four styles cover those choices.
+
+**Hover pairing** (`hoverPairing` in basicSetup; CSS "Hover pairing")
+- The line under the pointer gets a light tint + edge (`.cm-hoverLine`), the line it corresponds to
+  in the other panel a lighter one (`.cm-hoverPair`) — so the eye can cross, most of all with Word
+  wrap, where one line is many rows and the two sides wrap differently.
+- `pairedLine(fromA, lineNo)`: same line when `_rowAligned`; otherwise mapped through
+  `mergeView.chunks` (binary search; unchanged text shifts by the chunks above, a row inside a
+  chunk maps to the same row of the other side, or to nothing). A one-sided line has no partner.
+- One rAF-coalesced, effect-only dispatch per line crossed (`markHover` skips repeats); painted as
+  background IMAGES so the diff's own line colour stays underneath. Preview does the same for
+  linked rows (`.jp-row.is-pair-hover`, `setHover` in json_preview.js).
 
 ### 14. JSON stored as text — `expand` in json_align (Settings → *Read JSON inside strings*, default on)
 - **Why:** exports often hold a structure as a STRING — stringified JSON, or a Python dict repr

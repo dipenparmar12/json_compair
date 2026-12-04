@@ -980,6 +980,97 @@
         provide: (f) => EditorView.decorations.from(f)
       });
 
+      // ---------------------------------------------------------------------
+      // Hover pairing: the line under the pointer gets a light tint, and the
+      // line it corresponds to in the OTHER panel a lighter one, so the eye can
+      // cross between the panels — most useful with Word wrap, where one long
+      // line is many rows and the two sides wrap differently. Presentation
+      // only: an effect-only transaction per line crossed, never a doc change.
+      // ---------------------------------------------------------------------
+      const hoverLineEffect = StateEffect.define();          // {pos, deco} | null
+      const hoverSelfDeco = Decoration.line({ class: 'cm-hoverLine' });
+      const hoverPairDeco = Decoration.line({ class: 'cm-hoverPair' });
+      const hoverLineField = StateField.define({
+        create() { return Decoration.none; },
+        update(deco, tr) {
+          for (const e of tr.effects) {
+            if (e.is(hoverLineEffect)) {
+              return e.value ? Decoration.set([e.value.deco.range(e.value.pos)]) : Decoration.none;
+            }
+          }
+          return tr.docChanged ? Decoration.none : deco;
+        },
+        provide: (f) => EditorView.decorations.from(f)
+      });
+
+      // The line of the other panel that corresponds to `lineNo`, or 0 when it
+      // has none. Block Diff output puts corresponding rows on the same line.
+      // Otherwise the diff's chunks map it (chunks are line ranges, sorted):
+      // unchanged text shifts by the chunks above it, and a line inside a
+      // changed chunk maps to the same row of that chunk on the other side —
+      // or to nothing, when the other side of the chunk has fewer rows.
+      function pairedLine(fromA, lineNo) {
+        const src = (fromA ? mergeView.a : mergeView.b).state.doc;
+        const dst = (fromA ? mergeView.b : mergeView.a).state.doc;
+        if (_rowAligned) return lineNo <= dst.lines ? lineNo : 0;
+        const pos = src.line(lineNo).from;
+        const chunks = mergeView.chunks || [];
+        let lo = 0, hi = chunks.length - 1, c = null;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if ((fromA ? chunks[mid].fromA : chunks[mid].fromB) <= pos) { c = chunks[mid]; lo = mid + 1; }
+          else hi = mid - 1;
+        }
+        if (!c) return lineNo <= dst.lines ? lineNo : 0;
+        const sFrom = fromA ? c.fromA : c.fromB, sTo = fromA ? c.toA : c.toB;
+        const dFrom = fromA ? c.fromB : c.fromA, dTo = fromA ? c.toB : c.toA;
+        if (pos >= sTo) return dst.lineAt(Math.min(dst.length, pos - sTo + dTo)).number;
+        if (dTo <= dFrom) return 0;
+        const row = lineNo - src.lineAt(sFrom).number;
+        const first = dst.lineAt(Math.min(dst.length, dFrom)).number;
+        const last = dst.lineAt(Math.min(dst.length, dTo - 1)).number;
+        return first + row <= last ? first + row : 0;
+      }
+
+      const _hoverMark = { a: '', b: '' };
+      let _hoverAt = null, _hoverRaf = 0;
+      function markHover(view, key, lineNo, deco) {
+        const id = lineNo ? lineNo + (deco === hoverSelfDeco ? 's' : 'p') : '';
+        // A doc change drops the mark (see the field), so "same id" alone is not "still shown".
+        if (_hoverMark[key] === id && (!id || view.state.field(hoverLineField, false)?.size)) return;
+        _hoverMark[key] = id;
+        view.dispatch({ effects: hoverLineEffect.of(lineNo ? { pos: view.state.doc.line(lineNo).from, deco } : null) });
+      }
+      function applyHover() {
+        _hoverRaf = 0;
+        const h = _hoverAt;
+        if (!h || !mergeView) return;
+        const fromA = h.view === mergeView.a;
+        if (!fromA && h.view !== mergeView.b) return;        // a view that was replaced
+        const other = fromA ? mergeView.b : mergeView.a;
+        let line = 0;
+        if (h.y != null) {
+          const y = h.y - h.view.documentTop;
+          // A text line (possibly wrapped over many rows), not a spacer or a
+          // collapsed region: those have no single line to pair.
+          const block = y >= 0 && y <= h.view.contentHeight ? h.view.lineBlockAtHeight(y) : null;
+          if (block && (block.type === 0 || Array.isArray(block.type))) line = h.view.state.doc.lineAt(block.from).number;
+        }
+        markHover(h.view, fromA ? 'a' : 'b', line, hoverSelfDeco);
+        markHover(other, fromA ? 'b' : 'a', line ? pairedLine(fromA, line) : 0, hoverPairDeco);
+      }
+      function scheduleHover(view, y) {
+        _hoverAt = { view, y };
+        if (!_hoverRaf) _hoverRaf = requestAnimationFrame(applyHover);
+      }
+      const hoverPairing = [
+        hoverLineField,
+        EditorView.domEventHandlers({
+          mousemove(e, view) { if (!e.buttons) scheduleHover(view, e.clientY); },
+          mouseleave(e, view) { scheduleHover(view, null); }
+        })
+      ];
+
       // Auto-save extension for CodeMirror 6
       const autoSaveExtension = EditorView.updateListener.of((update) => {
         if (update.docChanged) {
@@ -2797,6 +2888,7 @@
       // Basic editor extensions for both sides
       const basicSetup = [
         flashLineField,
+        hoverPairing,
         lineNumbers(),
         jsonLinter,
         // tooltipFilter -> [] suppresses the library's hover-only gutter
