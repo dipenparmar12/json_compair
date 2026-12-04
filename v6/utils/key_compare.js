@@ -15,6 +15,8 @@
  *
  * Exposed as window.KeyCompare:
  *   compare(left, right, opts)    → { rows[], totals, rootArray, truncated }
+ *   differs(left, right, opts)    → bool, stops at the first difference
+ *   pairChildren(x, y, opts)      → one level of compare()'s walk (Preview)
  *   columns(result)               → per-key aggregate over every record
  *   FILTERS                       → [{ key, label, hint }] in display order
  *   matches(item, filter, query, isColumn)
@@ -123,21 +125,37 @@
    *     li/ri   index of the top-level record the row belongs to (root arrays)
    *     note    'type' (value changed type) | 'tolerance' (equal within numTol) | 'equivalent' (equal by a value rule)
    */
-  function compare(left, right, opts) {
-    opts = opts || {};
-    var ignore = typeof opts.ignore === 'function' ? opts.ignore : null;
+  // The comparison rules in the form the walk uses them.
+  function rulesOf(opts) {
     var tol = (typeof opts.numTol === 'number' && isFinite(opts.numTol) && opts.numTol > 0) ? opts.numTol : null;
     // Value-equivalence rules (ValueEquiv.make): "NaN" ~ null counts as equal.
     var canon = typeof opts.equiv === 'function' ? opts.equiv : null;
-    var cmp = canon ? { tol: tol, canon: canon } : tol;   // what JSONAlign.matchArray takes
-    var match = typeof opts.matchArray === 'function' ? opts.matchArray : positionalPairs;
+    return {
+      ignore: typeof opts.ignore === 'function' ? opts.ignore : null,
+      tol: tol,
+      canon: canon,
+      cmp: canon ? { tol: tol, canon: canon } : tol,   // what JSONAlign.matchArray takes
+      match: typeof opts.matchArray === 'function' ? opts.matchArray : positionalPairs
+    };
+  }
+
+  // stopAtFirst: walk only until the first difference (see differs()).
+  function compare(left, right, opts, stopAtFirst) {
+    opts = opts || {};
+    var rules = rulesOf(opts);
+    var ignore = rules.ignore, tol = rules.tol, canon = rules.canon;
+    var cmp = rules.cmp, match = rules.match;
     var maxRows = opts.maxRows || MAX_ROWS;
     var rows = [];
     var totals = { equal: 0, changed: 0, leftOnly: 0, rightOnly: 0, ignored: 0 };
-    var truncated = false;
+    var truncated = false, found = false;
     var rootArray = Array.isArray(left) && Array.isArray(right);
 
     function emit(path, col, status, l, r, li, ri, note) {
+      if (stopAtFirst) {
+        if (status === 'changed' || status === 'leftOnly' || status === 'rightOnly') found = truncated = true;
+        return;
+      }
       if (rows.length >= maxRows) { truncated = true; return; }
       rows.push({ path: path, col: col, status: status, left: l, right: r,
                   li: li, ri: ri, note: note || null });
@@ -190,7 +208,39 @@
     }
 
     walk(left, right, '', '', null, null);
-    return { rows: rows, totals: totals, rootArray: rootArray, truncated: truncated };
+    return { rows: rows, totals: totals, rootArray: rootArray, truncated: truncated, differs: found };
+  }
+
+  /**
+   * Whether two values differ under the same rules as compare(): true at the
+   * first changed, left-only or right-only value, without building any rows.
+   */
+  function differs(left, right, opts) {
+    return compare(left, right, opts, true).differs;
+  }
+
+  /**
+   * One level of compare()'s walk, for views that open a node at a time
+   * (Preview). Same order and pairing as compare():
+   *   two objects → [{ key, inX, inY, ignored }] in keyOrder
+   *   two arrays  → [[i|null, j|null], …] from matchArray
+   *   otherwise   → null (nothing to pair)
+   */
+  function pairChildren(x, y, opts) {
+    var rules = rulesOf(opts || {});
+    if (isPlainObject(x) && isPlainObject(y)) {
+      var keys = keyOrder(x, y), out = new Array(keys.length);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], inX = hasOwn(x, k), inY = hasOwn(y, k);
+        out[i] = {
+          key: k, inX: inX, inY: inY,
+          ignored: !!(rules.ignore && rules.ignore(k, inX ? x[k] : undefined, inY ? y[k] : undefined))
+        };
+      }
+      return out;
+    }
+    if (Array.isArray(x) && Array.isArray(y)) return rules.match(x, y, rules.cmp).pairs;
+    return null;
   }
 
   // Fallback pairing when JSONAlign is not loaded: index by index.
@@ -465,6 +515,9 @@
 
   window.KeyCompare = {
     compare: compare,
+    differs: differs,
+    pairChildren: pairChildren,
+    keySeg: keySeg,
     columns: columns,
     FILTERS: FILTERS,
     STATUS_LABEL: STATUS_LABEL,

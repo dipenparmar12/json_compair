@@ -64,6 +64,7 @@
   <script defer src="./utils/value_equiv.js"></script>   <!-- "NaN" ~ null rules -->
   <script defer src="./utils/json_context.js"></script>  <!-- key / value / path of a line (right-click menu) -->
     <script defer src="./utils/key_compare.js"></script>
+    <script defer src="./utils/json_preview.js"></script>  <!-- Preview | Response tree; AFTER key_compare -->
     <script defer src="./utils/diff_view.js"></script>
     <script defer src="./utils/diff_ignore.js"></script>
 
@@ -112,6 +113,8 @@
         <symbol id="i-highlight" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
         <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
         <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+        <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
         <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
         <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
         <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
@@ -309,7 +312,45 @@
                   </div>
                 </div>
               </label>
-              
+
+              <div class="settings-section-title settings-section-divided">PREVIEW</div>
+
+              <label class="setting-row row-inline">
+                <span class="setting-text">
+                  <span class="setting-title">Open content in</span>
+                  <span class="setting-desc">Last used: each panel stays in the view you left it in, across pastes and reloads. Preview or Response: every paste, file, branch switch and reload opens in that view. A panel that does not hold valid JSON always shows Response.</span>
+                </span>
+                <select id="setting-preview-open" class="settings-select">
+                  <option value="last">Last used</option>
+                  <option value="preview">Preview</option>
+                  <option value="response">Response</option>
+                </select>
+              </label>
+
+              <label class="setting-row">
+                <input type="checkbox" id="setting-preview-link-views" checked />
+                <div class="setting-text">
+                  <div class="setting-title">Switch both panels together</div>
+                  <div class="setting-desc">Preview / Response on one panel switches the other as well. Off: each panel keeps its own view.</div>
+                </div>
+              </label>
+
+              <label class="setting-row">
+                <input type="checkbox" id="setting-preview-link-tree" checked />
+                <div class="setting-text">
+                  <div class="setting-title">Expand both panels together</div>
+                  <div class="setting-desc">Both trees open, select and scroll together, row for row, with a blank row where one side has nothing. Off: each panel explores on its own. The Link button above the panels does the same while Preview is showing.</div>
+                </div>
+              </label>
+
+              <label class="setting-row">
+                <input type="checkbox" id="setting-preview-changes-only" />
+                <div class="setting-text">
+                  <div class="setting-title">Show changed branches only</div>
+                  <div class="setting-desc">Preview hides rows that are the same on both sides. The Changes only button above the panels does the same.</div>
+                </div>
+              </label>
+
               <div class="settings-section-title settings-section-divided">DIFF VIEW SETTINGS</div>
               
               <label class="setting-row">
@@ -588,6 +629,17 @@
           </div>
         </div>
         <div class="compare-right" role="group" aria-label="Inspect the differences">
+          <!-- Shown only while a panel is in Preview: they change what the trees show. -->
+          <span id="preview-tools" class="preview-tools" hidden>
+            <button id="btn-preview-link" class="btn btn-ghost" aria-pressed="true"
+                    title="Linked: both trees open, select and scroll together, row for row. Off: each panel on its own.">
+              <svg class="i"><use href="#i-link"/></svg><span class="btn-label">Link</span>
+            </button>
+            <button id="btn-preview-changes" class="btn btn-ghost" aria-pressed="false"
+                    title="Hide rows that are the same on both sides">
+              <svg class="i"><use href="#i-filter"/></svg><span class="btn-label">Changes only</span>
+            </button>
+          </span>
           <button id="btn-diff-details" class="btn btn-ghost" style="display: none" aria-pressed="false"
                   title="Field-level breakdown of every changed record">
             <svg class="i"><use href="#i-list"/></svg><span class="btn-label">Details</span>
@@ -624,12 +676,20 @@
           <button type="button" class="pane-chip-title" id="pane-chip-left-title" data-side="left">Left</button>
           <span class="pane-chip-text" id="pane-chip-left-text">Empty</span>
           <span class="pane-chip-actions" id="pane-chip-left-actions"></span>
+          <span class="pv-switch" role="group" aria-label="Left panel view" data-side="left">
+            <button type="button" data-view="preview" aria-pressed="false" title="Tree view, like the browser's DevTools Preview">Preview</button>
+            <button type="button" data-view="response" aria-pressed="true" title="The JSON text, editable">Response</button>
+          </span>
         </div>
         <div class="pane-chip" id="pane-chip-right" data-side="right" data-state="empty">
           <span class="pane-chip-dot" aria-hidden="true"></span>
           <button type="button" class="pane-chip-title" id="pane-chip-right-title" data-side="right">Right</button>
           <span class="pane-chip-text" id="pane-chip-right-text">Empty</span>
           <span class="pane-chip-actions" id="pane-chip-right-actions"></span>
+          <span class="pv-switch" role="group" aria-label="Right panel view" data-side="right">
+            <button type="button" data-view="preview" aria-pressed="false" title="Tree view, like the browser's DevTools Preview">Preview</button>
+            <button type="button" data-view="response" aria-pressed="true" title="The JSON text, editable">Response</button>
+          </span>
         </div>
       </div>
 
@@ -3045,6 +3105,7 @@
         initializeMenuKeys();
         initPanelTitles();
         updateIgnoreStyleClass();
+        initPreview();
 
         // Progressive disclosure: move verbose descriptions into ⓘ tooltips so
         // the panels show titles + controls by default (details on hover/tap).
@@ -3135,6 +3196,7 @@
           settings.foldChangeLines ?? DiffView.DEFAULT_MIN_LINES;
         document.getElementById('setting-fold-large-changes').checked = settings.foldLargeChanges === true;
         syncDiffView();
+        syncPreviewControls();
 
         // Both snapshot-import paths call this again to re-sync the controls
         // with the imported settings. Wiring the listeners a second time made
@@ -3192,6 +3254,18 @@
           SettingsManager.set('foldLargeChanges', e.target.checked);
           syncDiffView();
         });
+
+        // Preview | Response — presentation only, nothing is re-diffed.
+        document.getElementById('setting-preview-open').addEventListener('change', (e) => {
+          SettingsManager.set('previewOpen', e.target.value);
+        });
+        document.getElementById('setting-preview-link-views').addEventListener('change', (e) => {
+          SettingsManager.set('previewLinkViews', e.target.checked);
+        });
+        document.getElementById('setting-preview-link-tree').addEventListener('change', (e) =>
+          setPreviewOption('previewLinkTree', e.target.checked));
+        document.getElementById('setting-preview-changes-only').addEventListener('change', (e) =>
+          setPreviewOption('previewChangesOnly', e.target.checked));
 
         // Performance mode settings
         initializePerformanceSettings();
@@ -4755,6 +4829,7 @@
           // Right pane controls
           addControlsToPane(editors[1], 'right');
         }
+        mountPreviewPanes();   // the tree goes over each (rebuilt) editor
       }
 
       function addControlsToPane(paneElement, side) {
@@ -5153,6 +5228,7 @@
           commitPair(side === 'left' ? content : pair.left,
                      side === 'left' ? pair.right : content);
           updateBranchSelectors();
+          applyOpenPreference(side);
           updateStatus(`✓ Switched to ${branchName(newBranchId)}`);
           if (!opts.fromSync && !opts.skipSave && SettingsManager.get('syncBranches') !== false) {
             await syncOtherPanel(side, newBranchId);
@@ -7810,10 +7886,14 @@
         };
         const prim = (c) => !!c && c.hasValue && (c.value === null || typeof c.value !== 'object');
         const asText = (v) => (typeof v === 'string' ? v : prettyJSON(v));
+        // A Preview row can hold a whole document: label it with its bounded
+        // summary and build the text only when the item is chosen.
+        const label = (v) => (ctx && ctx.isPreview && v !== null && typeof v === 'object'
+          ? window.JSONPreview.summary(v) : asText(v));
         const items = [];
         const sep = () => { if (items.length && items[items.length - 1] !== '-') items.push('-'); };
-        const sel = view.state.selection.main;
-        const selected = sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to);
+        const sel = view.state ? view.state.selection.main : null;   // Preview passes no editor
+        const selected = !sel || sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to);
 
         if (ctx) {
           const o = ctx.other;
@@ -7857,7 +7937,7 @@
           }
           // An edit, so only where the panes ARE the document (not a page of
           // it, not a normalized view).
-          if (differs && !_ignorePristine && !(diffStats && diffStats.truncated)) {
+          if (differs && !ctx.isPreview && !_ignorePristine && !(diffStats && diffStats.truncated)) {
             sep();
             items.push({
               label: `Use the ${ctx.side === 'left' ? 'right' : 'left'} value here (${short(o.value)})`,
@@ -7883,27 +7963,27 @@
             });
           }
           if (ctx.hasValue) {
-            const valText = asText(ctx.value);
             items.push({
               label: 'Copy value', icon: 'copy',
-              preview: formatCopyPreview(valText, 26),
-              run: () => copyFromMenu(valText, 'value')
+              preview: formatCopyPreview(label(ctx.value), 26),
+              run: () => copyFromMenu(asText(ctx.value), 'value')
             });
           }
           if (ctx.key !== undefined && ctx.hasValue) {
+            // ctx.both: Preview's "key": value, built on click.
             items.push({
               label: 'Copy both', icon: 'copy',
               preview: formatCopyPreview(ctx.text, 26),
               hint: formatCopyPreview(ctx.text, 120),
-              run: () => copyFromMenu(ctx.text, 'key & value')
+              run: () => copyFromMenu(ctx.both ? ctx.both() : ctx.text, 'key & value')
             });
           }
-          if (o && o.hasValue && ctx.hasValue && JSON.stringify(left.value) !== JSON.stringify(right.value)) {
-            const bothVals = 'Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value);
+          if (o && o.hasValue && ctx.hasValue &&
+              (ctx.isPreview ? ctx.differs : JSON.stringify(left.value) !== JSON.stringify(right.value))) {
             items.push({
               label: 'Copy left & right values', icon: 'copy',
-              preview: formatCopyPreview(asText(left.value) + ' / ' + asText(right.value), 24),
-              run: () => copyFromMenu(bothVals, 'left & right values')
+              preview: formatCopyPreview(label(left.value) + ' / ' + label(right.value), 24),
+              run: () => copyFromMenu('Left:  ' + asText(left.value) + '\nRight: ' + asText(right.value), 'left & right values')
             });
           }
           if (ctx.path) {
@@ -7928,7 +8008,7 @@
               }
             });
           }
-          if (ctx.paired) items.push({ label: 'Show this row in both panels', icon: 'arrow-down', run: () => scrollPanesToLine(ctx.line) });
+          if (ctx.paired && !ctx.isPreview) items.push({ label: 'Show this row in both panels', icon: 'arrow-down', run: () => scrollPanesToLine(ctx.line) });
         } else {
           if (selected) {
             items.push({
@@ -8065,10 +8145,11 @@
         if (refocus === true && view) view.focus();
       }
 
-      function openContextMenu(ctx, view, lineText, x, y) {
+      // `lead`: items put first (Preview's Expand / Collapse / Show in Response).
+      function openContextMenu(ctx, view, lineText, x, y, lead) {
         closeContextMenu();
         closeMenus(null);
-        const menu = buildContextMenu(contextActions(ctx, view, lineText), 'Actions for this line');
+        const menu = buildContextMenu((lead || []).concat(contextActions(ctx, view, lineText)), 'Actions for this line');
 
         // What the actions are about: where it is, and each side's value.
         if (ctx) {
@@ -8079,7 +8160,9 @@
           where.textContent = ctx.path || '(root)';
           where.title = ctx.path || '';
           head.appendChild(where);
-          const show = (c) => (c.hasValue ? JSON.stringify(c.value) : c.opens + ' …');
+          const show = (c) => (!c.hasValue ? c.opens + ' …'
+            : c.isPreview && c.value !== null && typeof c.value === 'object' ? window.JSONPreview.summary(c.value)
+            : JSON.stringify(c.value));
           const row = (side, text) => {
             const d = document.createElement('div');
             d.className = 'ctx-menu-side';
@@ -8096,7 +8179,8 @@
           };
           const o = ctx.other, otherSide = ctx.side === 'left' ? 'right' : 'left';
           const mine = [ctx.side, show(ctx)];
-          const theirs = [otherSide, o ? show(o) : ctx.paired ? 'not present' : 'not paired — turn on Block Diff'];
+          const theirs = [otherSide, o ? show(o) : ctx.paired ? 'not present'
+            : ctx.isPreview ? 'nothing to compare' : 'not paired — turn on Block Diff'];
           for (const r of (ctx.side === 'left' ? [mine, theirs] : [theirs, mine])) row(r[0], r[1]);
           menu.prepend(head);
         }
@@ -8147,6 +8231,270 @@
         }, true);
         window.addEventListener('resize', () => closeContextMenu());
         window.addEventListener('blur', () => closeContextMenu());
+      }
+
+      // ---- Preview | Response ----------------------------------------------
+      // Each panel can show its document as a DevTools-style tree
+      // (utils/json_preview.js) drawn over the editor, which stays mounted and
+      // keeps its text, undo and diff. Read-only: it reads what is compared
+      // (the parsed pair alignment already holds, else getDocumentPair()) and
+      // writes nothing. A panel whose content is empty or not valid JSON shows
+      // Response; the choice comes back when the content is JSON again.
+      // Spec and decisions: docs/PRD/2026-12-02_DEVTOOLS_JSON_PREVIEW_MODE.md.
+      let previewCtl = null;
+      const PREVIEW_MAX_BYTES = 64000000;   // = JSONAlign MAX_BYTES: past it nothing parses the pair
+      const previewWant = { left: 'response', right: 'response' };   // the user's choice per panel
+      // The tree on screen: what it was built from (all identity checks, O(1)),
+      // and why a panel cannot show it.
+      const _pv = { model: null, key: null, reason: { left: null, right: null } };
+      let _pvTimer = 0;
+
+      function previewShown(side) { return !!previewCtl && previewCtl.isShown(side); }
+      function anyPreviewShown() { return previewShown('left') || previewShown('right'); }
+
+      function initPreview() {
+        if (!window.JSONPreview || previewCtl) return;
+        previewCtl = window.JSONPreview.createController({
+          onContextMenu: openPreviewMenu,
+          onCopy: (side, n) => {
+            const v = window.JSONPreview.valueOf(n, side === 'left' ? 'l' : 'r');
+            if (v !== undefined) copyFromMenu(typeof v === 'string' ? v : prettyJSON(v), 'value');
+          },
+          // Read-only tree: a paste replaces the panel, like its Paste button.
+          onPaste: (side, text) => ingestContent(text, side, {}),
+          onNotice: (kind, msg) => showNotice(kind, msg, { key: 'preview', timeout: 5000 }),
+          onNavKey: (dir) => goToDiff(dir)
+        });
+        const open = SettingsManager.get('previewOpen');
+        const last = SettingsManager.get('previewView') || {};
+        for (const side of ['left', 'right']) {
+          previewWant[side] = open === 'preview' || open === 'response' ? open
+            : (last[side] === 'preview' ? 'preview' : 'response');
+        }
+        previewCtl.setOptions({
+          linked: SettingsManager.get('previewLinkTree') !== false,
+          changesOnly: SettingsManager.get('previewChangesOnly') === true
+        });
+
+        document.querySelectorAll('.pv-switch button').forEach((b) => {
+          b.addEventListener('click', () => setPreviewView(b.parentElement.dataset.side, b.dataset.view, true));
+        });
+        document.getElementById('btn-preview-link').addEventListener('click', () =>
+          setPreviewOption('previewLinkTree', !(SettingsManager.get('previewLinkTree') !== false)));
+        document.getElementById('btn-preview-changes').addEventListener('click', () =>
+          setPreviewOption('previewChangesOnly', SettingsManager.get('previewChangesOnly') !== true));
+        mountPreviewPanes();
+        syncPreviewControls();
+        schedulePreviewRefresh(0);
+      }
+
+      // Inside each .cm-mergeViewEditor, over the editor (CSS "JSON PREVIEW").
+      // Called again after recreateMergeView() rebuilds the editors.
+      function mountPreviewPanes() {
+        if (!previewCtl) return;
+        const editors = document.querySelectorAll('.cm-mergeViewEditor');
+        if (editors.length >= 2) {
+          previewCtl.mount('left', editors[0]);
+          previewCtl.mount('right', editors[1]);
+        }
+      }
+
+      /** Switch a panel (both, when linked) between Preview and Response. */
+      function setPreviewView(side, view, fromUser) {
+        if (!previewCtl) return;
+        const sides = SettingsManager.get('previewLinkViews') !== false ? ['left', 'right'] : [side];
+        for (const s of sides) previewWant[s] = view;
+        if (fromUser) SettingsManager.set('previewView', { left: previewWant.left, right: previewWant.right });
+        if (view === 'preview') {
+          refreshPreview();
+          const why = _pv.reason[side];
+          if (fromUser && why) showNotice('info', `${sideName(side)} panel: ${why}`, { key: 'preview', timeout: 4000 });
+        } else {
+          applyPreviewViews();
+        }
+        if (fromUser) {
+          if (previewShown(side)) previewCtl.focus(side);
+          else (side === 'left' ? mergeView.a : mergeView.b).focus();
+        }
+      }
+
+      // New content in a panel (paste, file, branch switch) opens in the view
+      // the "Open content in" setting names; "Last used" leaves it alone.
+      function applyOpenPreference(side) {
+        const open = SettingsManager.get('previewOpen');
+        if (open !== 'preview' && open !== 'response') return;
+        const sides = SettingsManager.get('previewLinkViews') !== false ? ['left', 'right'] : [side];
+        for (const s of sides) previewWant[s] = open;
+        schedulePreviewRefresh(0);
+      }
+
+      function setPreviewOption(key, value) {
+        SettingsManager.set(key, value);
+        if (previewCtl) {
+          previewCtl.setOptions({
+            linked: SettingsManager.get('previewLinkTree') !== false,
+            changesOnly: SettingsManager.get('previewChangesOnly') === true
+          });
+        }
+        syncPreviewControls();
+      }
+
+      /** Settings panel + result-bar toggles from the stored values. */
+      function syncPreviewControls() {
+        const g = (k) => SettingsManager.get(k);
+        const set = (id, prop, v) => { const el = document.getElementById(id); if (el) el[prop] = v; };
+        set('setting-preview-open', 'value', g('previewOpen') || 'last');
+        set('setting-preview-link-views', 'checked', g('previewLinkViews') !== false);
+        set('setting-preview-link-tree', 'checked', g('previewLinkTree') !== false);
+        set('setting-preview-changes-only', 'checked', g('previewChangesOnly') === true);
+        const link = document.getElementById('btn-preview-link');
+        if (link) link.setAttribute('aria-pressed', String(g('previewLinkTree') !== false));
+        const only = document.getElementById('btn-preview-changes');
+        if (only) only.setAttribute('aria-pressed', String(g('previewChangesOnly') === true));
+      }
+
+      // Called from updateDiffStatus(), which every content and rule change
+      // reaches. Coalesced; cheap when nothing changed (identity checks).
+      function schedulePreviewRefresh(delay) {
+        if (!previewCtl) return;
+        clearTimeout(_pvTimer);
+        _pvTimer = setTimeout(refreshPreview, delay == null ? 60 : delay);
+      }
+
+      function refreshPreview() {
+        clearTimeout(_pvTimer);
+        if (!previewCtl || !mergeView) return;
+        // Parsing is the cost: only while a panel wants the tree.
+        if (previewWant.left === 'preview' || previewWant.right === 'preview') buildPreviewModel();
+        applyPreviewViews();
+      }
+
+      function buildPreviewModel() {
+        const docA = mergeView.a.state.doc, docB = mergeView.b.state.doc;
+        const tol = numToleranceActive(), exp = expandActive(), eq = equivActive();
+        const k = _pv.key;
+        if (k && k.docA === docA && k.docB === docB && k.pristine === _ignorePristine &&
+            k.handle === _alignHandle && k.gen === _ignoreGen && k.tol === tol && k.exp === exp && k.eq === eq) return;
+        _pv.key = { docA, docB, pristine: _ignorePristine, handle: _alignHandle, gen: _ignoreGen, tol, exp, eq };
+
+        const reason = { left: null, right: null };
+        const sides = { left: null, right: null };
+        let coll = null;
+        const memo = _lastAlignMemo;
+        if (_alignHandle && _alignHandle.roots && memo && memo.docA === docA && memo.docB === docB) {
+          // Alignment already parsed (and expanded) the whole pair, and paired
+          // and diffed every record: reuse both instead of parsing again.
+          sides.left = { value: _alignHandle.roots.a };
+          sides.right = { value: _alignHandle.roots.b };
+          coll = _alignHandle.model;
+        } else {
+          const blank = { left: docIsBlank(docA), right: docIsBlank(docB) };
+          const size = docA.length + docB.length;
+          let pair = null;
+          if (size > PREVIEW_MAX_BYTES) {
+            reason.left = reason.right = `${fmtBytes(size)} is too large for Preview`;
+          } else if (diffStats && diffStats.truncated && !_ignorePristine) {
+            reason.left = reason.right = 'only part of this collection is loaded — reload the panel';
+          } else if (!blank.left || !blank.right) {
+            pair = getDocumentPair({ require: false });
+          }
+          for (const side of ['left', 'right']) {
+            if (reason[side]) continue;
+            if (blank[side] || !pair) { reason[side] = 'it is empty'; continue; }
+            const text = pair[side];
+            if (!/^\s*[[{]/.test(text.slice(0, 4096))) { reason[side] = 'Preview shows JSON objects and arrays'; continue; }
+            try {
+              let v = JSON.parse(text);
+              if (exp) v = window.JSONAlign.expandEmbedded(v).value;
+              sides[side] = { value: v };
+            } catch (e) {
+              reason[side] = 'it is not valid JSON — Format ▾ → Fix JSON';
+            }
+          }
+        }
+        _pv.reason = reason;
+        _pv.model = (sides.left || sides.right)
+          ? window.JSONPreview.createModel(sides.left, sides.right, {
+              rules: { ignore: ignorePredicate, numTol: tol, equiv: eq, matchArray: window.JSONAlign.matchArray },
+              collection: coll
+            })
+          : null;
+        previewCtl.setModel(_pv.model);
+      }
+
+      function applyPreviewViews() {
+        if (!previewCtl) return;
+        const m = _pv.model;
+        for (const side of ['left', 'right']) {
+          const has = !!m && (side === 'left' ? m.root.hasL : m.root.hasR);
+          const on = previewWant[side] === 'preview' && has && !_pv.reason[side];
+          previewCtl.show(side, on);
+          const sw = document.querySelector(`.pv-switch[data-side="${side}"]`);
+          if (!sw) continue;
+          sw.querySelector('[data-view="preview"]').setAttribute('aria-pressed', String(on));
+          sw.querySelector('[data-view="response"]').setAttribute('aria-pressed', String(!on));
+          // Wanted but not possible: say why on the switch itself.
+          sw.dataset.blocked = previewWant[side] === 'preview' && !on ? 'true' : 'false';
+          sw.title = sw.dataset.blocked === 'true' && _pv.reason[side]
+            ? `Showing Response: ${_pv.reason[side]}` : '';
+        }
+        const tools = document.getElementById('preview-tools');
+        if (tools) tools.hidden = !anyPreviewShown();
+        const only = document.getElementById('btn-preview-changes');
+        if (only) only.disabled = !(m && m.compare);
+      }
+
+      /** Right-click (or Menu key) on a tree row: the editor's menu, plus tree actions. */
+      function openPreviewMenu(side, n, x, y) {
+        const JP = window.JSONPreview, m = _pv.model;
+        if (!m) return;
+        let s = side === 'left' ? 'l' : 'r';
+        if (!(s === 'l' ? n.hasL : n.hasR)) { s = s === 'l' ? 'r' : 'l'; side = s === 'l' ? 'left' : 'right'; }  // a blank row: the other side's node
+        const o = s === 'l' ? 'r' : 'l';
+        const key = n.kind === 'prop' ? n.key : undefined;
+        const at = (t) => ((t === 'l' ? n.hasL : n.hasR) && n.kind !== 'bucket'
+          ? { key, hasValue: true, value: JP.valueOf(n, t), isPreview: true } : null);
+        const ctx = at(s);
+        if (ctx) {
+          const show = (v) => (v !== null && typeof v === 'object' ? JP.summary(v) : JSON.stringify(v));
+          Object.assign(ctx, {
+            side, node: n,
+            path: JP.pathOf(n, s),
+            paired: m.compare,
+            other: m.compare ? at(o) : null,
+            differs: m.compare && JP.status(m, n) === JP.S.CHANGED,
+            text: key === undefined ? '' : JSON.stringify(key) + ': ' + show(ctx.value),
+            both: () => JSON.stringify(key) + ': ' + prettyJSON(ctx.value)
+          });
+        }
+        const lead = [];
+        if (JP.openable(n, previewCtl.isLinked() ? null : s)) {
+          lead.push({ label: 'Expand recursively', icon: 'chevron-down', run: () => previewCtl.expandRecursively(side, n) });
+          lead.push({ label: 'Collapse children', icon: 'chevron-right', run: () => previewCtl.collapseChildren(side, n) });
+        }
+        if (ctx) {
+          lead.push({
+            label: 'Show in Response', icon: 'arrow-down',
+            hint: 'Switch to the text and put this key under the cursor',
+            run: () => showPreviewNodeInResponse(n, s)
+          });
+        }
+        if (lead.length) lead.push('-');
+        openContextMenu(ctx, { focus: () => previewCtl.focus(side) }, '', x, y, lead);
+      }
+
+      // The node's path, walked down the pretty-printed text (as the Keys table does).
+      function showPreviewNodeInResponse(n, s) {
+        let top = n;                            // the top-level record or key it sits in
+        for (let c = n; c && c.parent; c = c.parent) if (c.kind !== 'bucket') top = c;
+        const onRight = s === 'r' && !n.hasL;
+        const rootArr = Array.isArray(window.JSONPreview.valueOf(_pv.model.root, s));
+        setPreviewView(s === 'l' ? 'left' : 'right', 'response', true);
+        revealKeyPath({
+          path: window.JSONPreview.pathOf(n, onRight ? 'r' : 'l'),
+          status: onRight ? 'rightOnly' : 'equal',
+          li: top.li, ri: top.ri, rootArray: rootArr
+        });
       }
 
       // ---- Import: Replace or Merge ---------------------------------------
@@ -8705,7 +9053,9 @@
           ? startProcessingJob(side === 'left' ? 'Processing left panel' : 'Processing right panel')
           : null;
         try {
-          return await ingestContentInner(rawText, side, opts, editor, job);
+          const out = await ingestContentInner(rawText, side, opts, editor, job);
+          applyOpenPreference(side);
+          return out;
         } catch (err) {
           if (isCancellation(err)) {
             // Cancellation is a normal outcome, not a failure. The panes were
@@ -9509,6 +9859,11 @@
       // using CodeMirror merge's own chunk-navigation commands.
       function goToDiff(dir) {
         if (!mergeView) return;
+        // In Preview, ↑ ↓ walk the tree's differences instead.
+        if (anyPreviewShown()) {
+          if (!previewCtl.next(dir)) showNotice('info', 'No differences in Preview.', { key: 'preview', timeout: 2400 });
+          return;
+        }
         const target = mergeView.a.hasFocus ? mergeView.a : mergeView.b;
         moveToChange(dir)(target);
         target.focus();
@@ -9519,6 +9874,7 @@
       // the number always matches the screen and we avoid a second full
       // diff_match_patch pass (and the >100KB web-worker round-trip) on every edit.
       function updateDiffStatus() {
+        schedulePreviewRefresh();   // every content / rule change reaches here
         const aDoc = mergeView.a.state.doc;
         const bDoc = mergeView.b.state.doc;
         const keysBtn = document.getElementById('btn-key-compare');
@@ -10235,7 +10591,8 @@
        * each level must have.
        */
       function revealKeyPath(row, paged) {
-        const res = kcState.result;
+        // A row that says whether the root is an array (Preview) needs no Keys table.
+        const res = row.rootArray !== undefined ? row : kcState.result;
         if (!res || !mergeView) return;
         const segs = window.KeyCompare.parsePath(row.path);
         const onRight = row.status === 'rightOnly';

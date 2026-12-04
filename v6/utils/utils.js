@@ -321,6 +321,12 @@
       leftBranch: "main-left",   // Active branch ID for left panel
       rightBranch: "main-right", // Active branch ID for right panel
       branchTabs: true,          // Branch tabs under each panel (false = compact dropdown)
+      // Preview | Response (docs/PRD/2026-12-02_DEVTOOLS_JSON_PREVIEW_MODE.md §7)
+      previewOpen: "last",       // view new content opens in: 'last' | 'preview' | 'response'
+      previewView: { left: "response", right: "response" }, // each panel's last view
+      previewLinkViews: true,    // switching one panel's view switches the other
+      previewLinkTree: true,     // both trees expand, select and scroll together
+      previewChangesOnly: false, // Preview hides rows that are equal on both sides
     },
 
     loadAll: function () {

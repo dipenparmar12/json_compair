@@ -63,6 +63,7 @@ json_compair/
 │       ├── diff_ignore.js  # Exclude keys/patterns from the diff (window.DiffIgnore) — key-name matcher + line-scan
 │       ├── key_compare.js  # Keys dialog: match / different / one-side-only per key + filters + CSV/JSON export (window.KeyCompare)
 │       ├── diff_view.js    # Which change blocks can fold + per-line change coverage for highlight styles (window.DiffView)
+│       ├── json_preview.js # Preview | Response: DevTools-style JSON tree over both panels (window.JSONPreview)
 │       └── diff-worker.js  # Web Worker: off-thread CSV→JSON (streaming, row-capped) + diff_match_patch helpers
 │
 ├── v5/                     # Legacy CodeMirror 5 version
@@ -243,7 +244,14 @@ const newBranch = await BranchManager.createBranch("API v3", content);
   // Branches (see UI Components → Panel titles & branch tabs)
   "leftBranch": "main-left",     // Active branch per panel (was "main" — an id that no longer exists)
   "rightBranch": "main-right",
-  "branchTabs": true             // Tab bar under each panel; false = compact floating dropdown
+  "branchTabs": true,            // Tab bar under each panel; false = compact floating dropdown
+
+  // Preview | Response (Diff Engine §17)
+  "previewOpen": "last",         // view a loaded panel opens in: last | preview | response
+  "previewView": { "left": "response", "right": "response" }, // each panel's current view
+  "previewLinkViews": true,      // the switch moves both panels together
+  "previewLinkTree": true,       // one expansion / selection / scroll, gap rows; false = independent
+  "previewChangesOnly": false    // hide equal rows
 }
 ```
 
@@ -321,6 +329,22 @@ window.KeyCompare
   .FILTERS / .matches(item, filter, query, isColumn) / .counts(items, isColumn)
   .toCSV(items, isColumn, labels) / .toJSON(items, isColumn, meta)
   .parsePath('a.b[3]["x y"]')  // → ['a', 'b', 3, 'x y']
+  .differs(l, r, opts)  // compare() stopping at the first difference → bool (Preview's lazy status)
+  .pairChildren(x, y, opts) // ONE level of compare()'s walk: objects → [{key,inX,inY,ignored}],
+                        //   arrays → matchArray pairs [[i|null, j|null]], else null
+  .keySeg(path, k)      // path + one key, in parsePath syntax
+
+// json_preview.js (v6) — Preview | Response (Diff Engine §17)
+window.JSONPreview
+  .createModel(left, right, {rules, collection}) // left/right: {value} | null → pair tree, lazy
+  .summary(v) / .keyLabel(k) / .token(v, max) / .bucketSize(n)  // Chrome's text rules
+  .kids(m, n) / .status(m, n) / .visibleRows(m, view) / .autoExpand / .expandAll / .collapseAll
+  .pathOf(n, side)      // parsePath syntax, so Keys / Show in Response can place it
+  .nextChange(m, from, dir) / .walk(m, fn)   // walk: depth-first, no DOM — the hook for Search (#31)
+  .createController(hooks) // both panels' DOM: mount(side, host), setModel, setOptions({linked,
+                        //   changesOnly}), show(side, on), next(dir), reveal(n), expandRecursively,
+                        //   collapseChildren, focus. Hooks: onContextMenu, onCopy, onPaste,
+                        //   onNotice, onNavKey
 
 // diff_view.js (v6) — pure presentation decisions (Diff Engine §13)
 window.DiffView
@@ -348,7 +372,8 @@ window.JSONAlign
   .align(l, r, opts)        // → {ok,left,right,changed,model,stats}
                             //   opts: {ignore, numTol, view:'auto'|'pretty'|'window'|'full',
                             //          from, size, budget}
-  .prepare(l, r, opts)      // parse+match+model ONCE → {ok, model, render({from,size,view})}
+  .prepare(l, r, opts)      // parse+match+model ONCE → {ok, model, roots:{a,b}, render({from,size,view})}
+                            //   roots: the parsed (and expanded) documents — Preview reuses them
   .prepareAsync(l, r, opts, ctl)  // same result, in interruptible slices (Diff Engine §11)
                             //   ctl: { signal:{cancelled}, onPhase(key,total)->{onProgress} }
                             //   rejects with err.cancelled === true when stopped
@@ -392,6 +417,7 @@ Both v5 and v6 load utilities in `<head>`:
 <script src="./utils/diff_view.js"></script>      <!-- v6 only: fold blocks + highlight-style coverage -->
 <script src="./utils/value_equiv.js"></script>    <!-- v6 only: "NaN" ~ null value rules (Diff Engine §15) -->
 <script src="./utils/json_context.js"></script>   <!-- v6 only: key / value / path of a pane line (Diff Engine §16) -->
+<script src="./utils/json_preview.js"></script>   <!-- v6 only: Preview tree; AFTER key_compare (Diff Engine §17) -->
 ```
 
 > v6 marks every `<head>` script (CDN and local) `defer`: same order, all run before the
@@ -791,6 +817,7 @@ node tests/value_equiv.test.js    #  40 checks: equivalent-value rules, kind-3 a
 node tests/import_merge.test.js   #  15 checks: Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks: line → key / value / path, for the right-click menu
 node tests/format.test.js         #  33 checks: inline arrays (plain values on one line), alignment, line reader
+node tests/json_preview.test.js   #  85 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
 # and tests/selftest.html for the same assertions in a real browser (78 checks)
 ```
 
@@ -1096,6 +1123,7 @@ node tests/viewport_diff.test.js  #   4 checks — status-bar count stays line-b
 node tests/value_equiv.test.js    #  40 checks — equivalent-value rules, kind-3 alignment, row check
 node tests/import_merge.test.js   #  15 checks — Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks — line → key / value / path, for the right-click menu
+node tests/json_preview.test.js   #  85 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
 ```
 Plus `tests/selftest.html` (78 checks) for the same assertions in a real browser.
 The **data-integrity corpus blocks**: valid data must survive the repair chain unchanged.
@@ -1170,6 +1198,10 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 35. Edit a panel without saving its branch, add a third branch, Export — a ZIP downloads; Reset everything, Import it — panels and all three branches come back with the edited content
 36. With content in the panels, Import a `.json` holding `{"n":{"x":9},"b":2}` → Merge: `n.x` is 9, `b` is added, every other key stays, the right panel is untouched; Cancel and a file of broken JSON change nothing
 37. `{"user_registered":true}` vs `{"user_registered":1}`: right-click the value in EITHER panel → Treat true and 1 as equal — the line is no longer marked, both panes keep their text, Undo in the notice brings the difference back. Right-click a `}` line, a selection and the line-number gutter — always our menu, never the browser's. ↓ → opens "Add both to a group", ← closes it, Escape closes the menu
+38. Click **Preview** on a pane chip — both panels become a DevTools tree (no quotes, commas or closing rows), the editor text, undo history and branch stay exactly as they were; **Response** brings the editor back where it was
+39. Preview on a changed pair: changed values tinted, one-sided rows tinted with a blank row opposite, a dot on collapsed parents that hold changes; ↓ walks the differences; **Changes only** hides every equal row; **Link** off — each panel expands and scrolls on its own
+40. Right-click a Preview row — Copy key / value / both / path, Expand recursively, Collapse children, **Show in Response** lands on that line (also inside a record of a `{data:[…]}` envelope); a 250-item array opens as `[0 … 99] [100 … 199] [200 … 249]`
+41. Invalid or empty JSON on a side — that side shows Response and the switch says why; fix it and Preview returns. Settings → Preview: set each of the four options, reload, the controls come back set
 
 ## Common Tasks
 
@@ -1579,6 +1611,17 @@ re-diffs anything.
 - **Feedback:** every rule change shows a notice with **Undo** (and **Edit rules** for equivalence).
 - **Limits (not built):** rules scoped to one path or one property name — `ctx.ignore(key, a, b)` in json_align carries no path, and the ignored-line scan and Keys table would need it too; ignoring one value pair or one subtree. A group token matches by text, so `1` also covers the string `"1"`. Block Diff off → no pairing. In a windowed collection the record index shows as `[*]`.
 - **Status:** `tests/json_context.test.js` 26 checks. Checked in the app at 1200 px, both panels: treat-as-equal and add-to-group with Undo, use-other-value, Keys search, gutter / blank line / selection all get our menu, keyboard through a submenu and back, screenshot of menu + submenu.
+
+### 17. Preview | Response — `json_preview.js` + the "Preview | Response" block in index.html
+- **Why:** the Chrome DevTools network *Preview*: a compact JSON tree (no quotes, commas or closing rows, carets, inline summaries) is how people read API responses every day. PRD: `docs/PRD/2026-12-02_DEVTOOLS_JSON_PREVIEW_MODE.md` (research, decisions, measurements).
+- **What:** a `Preview | Response` switch on each pane chip. Preview is an **overlay** (`.jp-pane`) inside each `.cm-mergeViewEditor`; the CodeMirror editor stays mounted underneath (`visibility: hidden`), so text, undo, selection and scroll survive a round trip. Nothing in Preview writes a document, branch or the align memo. Empty / invalid / over-`PREVIEW_MAX_BYTES` content stays in Response and the switch says why (`_pv.reason`).
+- **Model:** a tree of PAIRS over both documents. Object keys pair by name, arrays by `KeyCompare.pairChildren` (= `JSONAlign.matchArray`), so Preview, the editors and the Keys table agree. Children are built when a node opens; status (`S.EQUAL/CHANGED/LEFT/RIGHT/IGNORED`) when a row is drawn, via `KeyCompare.differs` (early exit). Chrome's rules: 100-char summaries with `,…`, buckets past 100 children (`bucketSize`), auto-expand within 30 rows / depth 4 (bucket-aware), Firefox's 100,000-row Expand-all cap.
+- **Reuse, not a second pipeline (`buildPreviewModel`):** when `_lastAlignMemo` describes the current docs, the model takes `_alignHandle.roots` (no parse) and `_alignHandle.model` (every record's status). Measured on 2 × 30.1 MB: 5 ms with reuse vs ~640 ms without. Otherwise one parse per side through `getDocumentPair()`. Memoised on doc identity + pristine + handle + rules.
+- **Linked vs unlinked (`previewLinkTree`):** linked = one expansion, selection and scroll, a blank gap row where only the other side has the node; unlinked = each side on its own.
+- **Glue:** `initPreview`, `setPreviewView`, `applyOpenPreference` (ingest + branch switch), `schedulePreviewRefresh` (first line of `updateDiffStatus`), `openPreviewMenu` (feeds the existing `contextActions` a Preview context; `ctx.isPreview` hides editor-only actions), `showPreviewNodeInResponse` → `revealKeyPath`. ↑ ↓ route to `previewCtl.next` while a panel shows Preview.
+- **Lesson — never repaint between mousedown and click.** The browser drops a `click` whose target was detached; selection is marked in place (`markSel`), not by repainting rows.
+- **No work while nobody looks:** with both panels in Response, the refresh is an O(1) check.
+- **Status:** `tests/json_preview.test.js` 85 checks. Checked in the app (light/dark, linked/unlinked, Changes only, menu, fallback, settings reload) and on 2 × 30.1 MB / 66,682 records: toggle 4–9 ms, next difference ~20 ms, Expand all 84 ms to the cap.
 
 ### 9 / 10. Large collections — our own record matching + field model + windowed render
 - **Symptom (two separate reports, same root cause):** large CSV-derived JSON either froze the

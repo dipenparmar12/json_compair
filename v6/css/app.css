@@ -4225,3 +4225,148 @@ button:disabled,
 .reset-desc { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 .reset-summary { margin: 12px 0 0; font-size: 12.5px; }
 #reset-apply:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ==========================================================================
+   JSON PREVIEW — the Preview half of Preview | Response (utils/json_preview.js)
+   A DevTools-style tree drawn over each editor; the editor stays mounted
+   underneath (hidden), so its text, undo and scroll survive a round trip.
+   Spec: docs/PRD/2026-12-02_DEVTOOLS_JSON_PREVIEW_MODE.md §5.
+   ========================================================================== */
+:root {
+    --jp-key: #881391;          /* Chrome's DevTools token colours */
+    --jp-str: #c41a16;
+    --jp-num: #1c00cf;
+    --jp-null: #80868b;
+    --jp-sel: rgba(56, 121, 217, 0.10);
+    --jp-sel-focus: rgba(56, 121, 217, 0.20);
+}
+[data-theme="dark"] {
+    --jp-key: #c792ea;
+    --jp-str: #f0a07c;
+    --jp-num: #79b8ff;
+    --jp-null: #8b9099;
+    --jp-sel: rgba(120, 160, 230, 0.12);
+    --jp-sel-focus: rgba(120, 160, 230, 0.24);
+}
+
+/* --- the switch in each pane chip --- */
+.pv-switch {
+    flex: 0 0 auto;
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--bg);
+}
+.pv-switch button {
+    padding: 0 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: 500 11.5px/18px var(--font-ui);
+    transition: none;
+}
+.pv-switch button + button { border-left: 1px solid var(--border); }
+.pv-switch button:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
+.pv-switch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.pv-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Preview chosen, but this panel cannot show it (empty / not JSON): the
+   switch's title says why. */
+.pv-switch[data-blocked="true"] [data-view="preview"] { text-decoration: line-through; cursor: help; }
+
+/* --- Link / Changes only, in the result bar while a panel shows Preview --- */
+.preview-tools { display: inline-flex; align-items: center; gap: 4px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--border); }
+.preview-tools[hidden] { display: none; }
+
+/* --- the pane --- */
+.cm-mergeViewEditor.is-preview > .cm-editor { visibility: hidden; }
+.jp-pane {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 32px;                  /* the pane footer (.pane-footer, 32px) */
+    z-index: 60;                   /* under the hover pane controls (100) */
+    display: flex;
+    background: var(--bg);
+}
+.cm-mergeViewEditor:has(> .pane-footer.is-compact) > .jp-pane { bottom: 0; }
+.jp-pane[hidden] { display: none; }
+.jp-scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: hidden;            /* long values end in an ellipsis instead */
+    overflow-y: auto;
+    outline: none;
+    font: 12px/18px var(--font-mono);
+    color: var(--text);
+}
+.jp-scroll:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.jp-spacer { position: relative; min-height: 100%; }
+.jp-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 18px;
+    padding-right: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: default;
+    user-select: text;
+}
+.jp-row:hover { background: var(--bg-hover); }
+.jp-row.is-sel { background: var(--jp-sel); }
+.jp-scroll:focus .jp-row.is-sel { background: var(--jp-sel-focus); }
+
+.jp-caret {
+    display: inline-block;
+    width: 12px;
+    height: 18px;
+    vertical-align: top;
+    color: var(--text-muted);
+    text-align: center;
+}
+.jp-caret::before {
+    content: '';
+    display: inline-block;
+    margin-top: 5px;
+    border-style: solid;
+    border-width: 4px 0 4px 6px;
+    border-color: transparent transparent transparent currentColor;
+    transition: transform 0.08s;
+}
+.jp-caret.is-open::before { transform: rotate(90deg); }
+.jp-caret.jp-leaf::before { display: none; }
+.jp-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 4px 1px 1px;
+    border-radius: 50%;
+    background: var(--diff-gutter);
+    vertical-align: middle;
+}
+.jp-key { color: var(--jp-key); }
+.jp-ix { opacity: 0.85; }
+.jp-sep, .jp-sum, .jp-count, .jp-bucket { color: var(--text-muted); }
+.jp-s { color: var(--jp-str); }
+.jp-n, .jp-b { color: var(--jp-num); }
+.jp-null { color: var(--jp-null); }
+
+/* --- comparison marks: signal by exception, equal rows carry nothing --- */
+.jp-chg { border-radius: 2px; padding: 0 1px; }
+.jp-pane[data-side="left"]  .jp-chg { background: var(--diff-del-text); }
+.jp-pane[data-side="right"] .jp-chg { background: var(--diff-add-text); }
+.jp-pane[data-side="left"]  .jp-row.jp-only { background: var(--diff-del-line); }
+.jp-pane[data-side="right"] .jp-row.jp-only { background: var(--diff-add-line); }
+.jp-row.jp-gap { background: var(--diff-gap-fill); }
+.jp-row.jp-gap:hover { background: var(--diff-gap-fill); }
+.jp-row.jp-ign, .jp-row.jp-ign span { color: var(--diff-ignore-text); }
+.jp-row.jp-only.is-sel, .jp-row.jp-gap.is-sel { box-shadow: inset 2px 0 0 var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+    .jp-caret::before { transition: none; }
+}

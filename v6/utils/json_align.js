@@ -1876,6 +1876,9 @@
       ok: true,
       model: model,
       expanded: expanded || 0,
+      // The parsed pair (expanded strings included), so Preview can show it
+      // without parsing a multi-MB pair a second time. Read-only.
+      roots: { a: rootA, b: rootB },
       render: function (o) {
         o = o || {};
         // Fresh ctx per render: `changed` reports what THIS render normalized.
