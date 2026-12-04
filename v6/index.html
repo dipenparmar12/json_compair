@@ -10241,8 +10241,13 @@
         const onRight = row.status === 'rightOnly';
         const view = onRight ? mergeView.b : mergeView.a;
         let start = 1, rest = segs;
-        if (res.rootArray && typeof segs[0] === 'number' && diffModel && diffModel.path == null) {
-          const idx = onRight ? row.ri : row.li;
+        // Where the record collection sits in the path: the root array, or the
+        // array at diffModel.path in an envelope ({data:[…]}). Its records may be
+        // paged out, so they are found through the model, not the text.
+        const at = !diffModel ? -1 : diffModel.path == null ? (res.rootArray ? 0 : -1)
+          : (segs[0] === diffModel.path ? 1 : -1);
+        if (at >= 0 && typeof segs[at] === 'number') {
+          const idx = (onRight ? row.ri : row.li) ?? segs[at];
           const p = diffModel.items.findIndex(x => (onRight ? x.b : x.a) === idx);
           if (p >= 0) {
             if (!paged && diffStats && (p < diffStats.from || p >= diffStats.to)) {
@@ -10252,7 +10257,7 @@
             }
             const il = diffStats && diffStats.itemLines;
             const k = il && il.lines ? p - il.from : -1;
-            if (k >= 0 && k < il.lines.length) { start = il.offset + il.lines[k] + 1; rest = segs.slice(1); }
+            if (k >= 0 && k < il.lines.length) { start = il.offset + il.lines[k] + 1; rest = segs.slice(at + 1); }
           }
         }
         const line = findKeyLine(view.state.doc, start, rest);
@@ -10272,7 +10277,28 @@
         const indentOf = (t) => t.length - t.trimStart().length;
         let indent = indentOf(doc.line(start).text);
         for (const s of segs) {
-          if (typeof s !== 'string' || s === '*') continue;
+          if (s === '*') continue;
+          if (typeof s === 'number') {
+            // The s-th element of the array opened on lineNo: elements start at
+            // its first child indent (closing brackets are not starts). An
+            // inline array has no child lines — its line is as close as it gets.
+            let child = -1, k = -1, found = 0;
+            for (let n = lineNo + 1; n <= doc.lines; n++) {
+              const text = doc.line(n).text;
+              const t = text.trimStart();
+              if (!t) continue;
+              const ind = text.length - t.length;
+              if (ind <= indent) break;
+              if (child < 0) child = ind;
+              if (ind === child && t[0] !== '}' && t[0] !== ']' && ++k === s) { found = n; break; }
+            }
+            if (child < 0) return lineNo;
+            if (!found) return 0;
+            lineNo = found;
+            indent = child;
+            continue;
+          }
+          if (typeof s !== 'string') continue;
           const needle = JSON.stringify(s) + ':';
           let child = -1, found = 0;
           for (let n = lineNo + 1; n <= doc.lines; n++) {
