@@ -648,7 +648,6 @@
       rows: { l: [], r: [] },
       pane: { l: null, r: null },
       shown: { l: false, r: false },
-      syncing: false,
       hover: { s: null, i: -1 }   // linked: the row under the pointer, marked in the other panel
     };
     C.open.r = C.open.l;
@@ -919,19 +918,23 @@
       el.innerHTML = '<div class="jp-scroll" tabindex="0" role="tree" aria-label="' +
         (s === 'l' ? 'Left' : 'Right') + ' panel preview"><div class="jp-spacer"><div class="jp-layer"></div></div></div>';
       host.appendChild(el);
-      var P = { el: el, host: host, scroll: el.firstChild, spacer: el.firstChild.firstChild, layer: el.firstChild.firstChild.firstChild, raf: 0 };
+      var P = { el: el, host: host, scroll: el.firstChild, spacer: el.firstChild.firstChild, layer: el.firstChild.firstChild.firstChild, raf: 0, expect: null };
       C.pane[s] = P;
       host.classList.toggle('is-preview', C.shown[s]);
 
+      // Linked: follow each other. A panel told where to be ignores the echo
+      // of that one position (P.expect) — a time-based "syncing" flag let the
+      // echo arrive after it reset, pulling the leading panel back to where
+      // it had been a frame earlier.
       P.scroll.addEventListener('scroll', function () {
         if (!P.raf) P.raf = requestAnimationFrame(function () { P.raf = 0; paint(s); });
-        if (C.linked && !C.syncing) {
-          var o = C.pane[s === 'l' ? 'r' : 'l'];
-          if (o && C.shown[s === 'l' ? 'r' : 'l'] && o.scroll.scrollTop !== P.scroll.scrollTop) {
-            C.syncing = true;
-            o.scroll.scrollTop = P.scroll.scrollTop;
-            requestAnimationFrame(function () { C.syncing = false; });
-          }
+        var top = P.scroll.scrollTop;
+        if (P.expect !== null && Math.abs(top - P.expect) < 1) { P.expect = null; return; }
+        P.expect = null;
+        var o = C.pane[s === 'l' ? 'r' : 'l'];
+        if (C.linked && o && C.shown[s === 'l' ? 'r' : 'l'] && Math.abs(o.scroll.scrollTop - top) >= 1) {
+          o.expect = top;
+          o.scroll.scrollTop = top;
         }
       });
       P.scroll.addEventListener('mousedown', function (e) {
