@@ -4306,6 +4306,16 @@ button:disabled,
 /* --- Link / Changes only, in the result bar while a panel shows Preview --- */
 .preview-tools { display: inline-flex; align-items: center; gap: 4px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--border); }
 .preview-tools[hidden] { display: none; }
+/* Levels: collapse all · − Level N + · expand all, one quiet group. */
+.pv-levels { display: inline-flex; align-items: center; gap: 0; margin-left: 2px; }
+.compare-bar .pv-levels .btn-icon { width: 26px; height: 26px; }
+.pv-levels .pv-step { font: 600 15px/1 var(--font-mono, monospace); }
+.pv-levels .btn-icon:disabled { opacity: 0.35; cursor: default; }
+.pv-level {
+    min-width: 54px; padding: 0 2px; text-align: center;
+    font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (max-width: 880px) { .pv-level { min-width: 0; } }
 
 /* --- the pane --- */
 .cm-mergeViewEditor.is-preview > .cm-editor { visibility: hidden; }

@@ -454,6 +454,61 @@
     return { rows: rows, capped: capped };
   }
 
+  // A node's level: how many JSON levels down it is. Buckets are not a level —
+  // they belong to the array that has them (root 0, its keys 1, …).
+  function levelOf(n) {
+    if (n.level === undefined) n.level = !n.parent ? 0 : levelOf(n.parent) + (n.parent.kind === 'bucket' ? 0 : 1);
+    return n.level;
+  }
+
+  /**
+   * Open exactly the first `level` levels: every node above that level open,
+   * every node at or below it closed (level 1 = the root's own keys). Buckets
+   * open with their array. A level opens whole or not at all, within `cap`
+   * rows (Firefox's Expand-all limit); building stops as soon as a level is
+   * over the cap, so no more than `cap` nodes are made for nothing.
+   * → { level: levels actually open, capped, rows, more: a deeper level exists }
+   */
+  function expandToLevel(m, level, open, side, filter, cap) {
+    cap = cap || EXPAND_ALL_MAX_ROWS;
+    open.clear();
+    var rows = 0, frontier = [m.root], reached = 0;
+    var keep = function (n) { return openable(n, side) && !(filter && n !== m.root && !filter(n)); };
+    while (frontier.length) {
+      if (reached >= level) return { level: reached, capped: false, rows: rows, more: frontier.some(keep) };
+      var opening = [], next = [], add = 0, stack = frontier.slice(), over = false;
+      while (stack.length && !over) {
+        var n = stack.pop();
+        if (!keep(n)) continue;
+        var k = kids(m, n);
+        opening.push(n);
+        add += k.length;
+        if (rows + add > cap) over = true;
+        for (var i = 0; i < k.length; i++) {
+          if (!shownOn(k[i], side)) continue;
+          if (k[i].kind === 'bucket') stack.push(k[i]); else next.push(k[i]);
+        }
+      }
+      if (!opening.length) return { level: reached, capped: false, rows: rows, more: false };
+      if (over) return { level: reached, capped: true, rows: rows, more: true };
+      for (var j = 0; j < opening.length; j++) open.add(opening[j].id);
+      rows += add;
+      reached++;
+      frontier = next;
+    }
+    return { level: reached, capped: false, rows: rows, more: false };
+  }
+
+  // The level the rows show now: one below the deepest open node (0 = closed).
+  function openLevel(rows, open) {
+    var lv = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var n = rows[i];
+      if (n.kind !== 'bucket' && open.has(n.id) && levelOf(n) + 1 > lv) lv = levelOf(n) + 1;
+    }
+    return lv;
+  }
+
   // Close `node` and everything below it.
   function collapseAll(node, open) {
     var pre = node.id + SEP;
@@ -615,6 +670,42 @@
         P.spacer.style.height = (C.rows[s].length * ROW_H) + 'px';
         paint(s);
       });
+      if (hooks.onLayout) hooks.onLayout();
+    }
+
+    function currentLevel() {
+      var s = C.shown.l ? 'l' : C.shown.r ? 'r' : null;
+      if (!s || !C.model) return { level: 0, more: false };
+      var lv = openLevel(C.rows[s], C.open[s]), last = C.lastLevel;
+      // A deeper level may exist unless the last level change proved there
+      // is none and nothing has been opened or closed by hand since.
+      return { level: lv, more: !(last && !last.more && last.level === lv) };
+    }
+    // One level more or less than the rows show now.
+    function stepLevel(dir) {
+      var now = currentLevel();
+      if (dir > 0 && !now.more) return null;
+      return setLevel(Math.max(1, now.level + dir));
+    }
+
+    // Open exactly `level` levels in every panel showing Preview.
+    function setLevel(level) {
+      var m = C.model;
+      if (!m) return null;
+      var filter = C.changesOnly ? function (c) { var st = status(m, c); return st !== S.EQUAL && st !== S.IGNORED; } : null;
+      var r = null;
+      SIDES.forEach(function (s) {
+        if (C.linked ? s === 'r' : !C.shown[s]) return;
+        var x = expandToLevel(m, Math.max(1, level), C.open[s], C.linked ? null : s, filter);
+        r = !r ? x : { level: Math.max(r.level, x.level), capped: r.capped || x.capped, rows: Math.max(r.rows, x.rows), more: r.more || x.more };
+      });
+      C.lastLevel = r;
+      relayout();
+      if (r && r.capped && hooks.onNotice) {
+        hooks.onNotice('info', 'Level ' + (r.level + 1) + ' would show more than ' + EXPAND_ALL_MAX_ROWS.toLocaleString() +
+          ' rows — showing ' + r.level + (r.level === 1 ? ' level' : ' levels') + '. Turn on Changes only, or open a branch with Alt+click.');
+      }
+      return r;
     }
 
     function paint(s) {
@@ -780,6 +871,8 @@
       var page = Math.max(1, Math.floor(C.pane[s].scroll.clientHeight / ROW_H) - 1);
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (hooks.onNavKey) hooks.onNavKey(e.key === 'ArrowUp' ? -1 : 1);
+      } else if (e.altKey && (e.key === '-' || e.key === '+' || e.key === '=')) {
+        stepLevel(e.key === '-' ? -1 : 1);
       } else if (e.key === 'ArrowDown') go(i + 1);
       else if (e.key === 'ArrowUp') go(i < 0 ? 0 : i - 1);
       else if (e.key === 'PageDown') go(i + page);
@@ -885,6 +978,7 @@
         var fresh = !C.model || C.open.l.size <= 1;
         var oldSel = { l: C.sel.l && C.sel.l.id, r: C.sel.r && C.sel.r.id };
         C.model = m;
+        C.lastLevel = null;
         if (!m) return;
         if (fresh) {
           C.open.l.clear();
@@ -937,6 +1031,10 @@
         return true;
       },
       reveal: reveal,
+      setLevel: setLevel,
+      /** The level the shown rows are open to, and whether a deeper one may exist. */
+      level: currentLevel,
+      stepLevel: stepLevel,
       expandRecursively: function (sideName, n) { expandRecursively(sideName === 'left' ? 'l' : 'r', n); },
       // Chrome's "Collapse children": everything below closes, the node stays open.
       collapseChildren: function (sideName, n) {
@@ -970,6 +1068,9 @@
     visibleRows: visibleRows,
     autoExpand: autoExpand,
     expandAll: expandAll,
+    expandToLevel: expandToLevel,
+    levelOf: levelOf,
+    openLevel: openLevel,
     collapseAll: collapseAll,
     pathOf: pathOf,
     nextChange: nextChange,

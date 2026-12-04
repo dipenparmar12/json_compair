@@ -115,6 +115,8 @@
         <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/></symbol>
         <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
         <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
+        <symbol id="i-expand-all" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+        <symbol id="i-collapse-all" viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></symbol>
         <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
         <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
         <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
@@ -639,6 +641,17 @@
                     title="Hide rows that are the same on both sides">
               <svg class="i"><use href="#i-filter"/></svg><span class="btn-label">Changes only</span>
             </button>
+            <span class="pv-levels" role="group" aria-label="Open levels">
+              <button id="btn-preview-collapse-all" class="btn btn-ghost btn-icon" title="Collapse all — keep the top-level keys" aria-label="Collapse all">
+                <svg class="i"><use href="#i-collapse-all"/></svg>
+              </button>
+              <button id="btn-preview-level-down" class="btn btn-ghost btn-icon pv-step" title="Collapse one level (Alt+Minus)" aria-label="Collapse one level">−</button>
+              <span id="preview-level" class="pv-level" aria-live="polite" title="How many levels are open">Level 1</span>
+              <button id="btn-preview-level-up" class="btn btn-ghost btn-icon pv-step" title="Expand one more level (Alt+Plus)" aria-label="Expand one more level">+</button>
+              <button id="btn-preview-expand-all" class="btn btn-ghost btn-icon" title="Expand all — up to 100,000 rows" aria-label="Expand all">
+                <svg class="i"><use href="#i-expand-all"/></svg>
+              </button>
+            </span>
           </span>
           <button id="btn-diff-details" class="btn btn-ghost" style="display: none" aria-pressed="false"
                   title="Field-level breakdown of every changed record">
@@ -8355,7 +8368,8 @@
           // Read-only tree: a paste replaces the panel, like its Paste button.
           onPaste: (side, text) => ingestContent(text, side, {}),
           onNotice: (kind, msg) => showNotice(kind, msg, { key: 'preview', timeout: 5000 }),
-          onNavKey: (dir) => goToDiff(dir)
+          onNavKey: (dir) => goToDiff(dir),
+          onLayout: () => syncPreviewLevel()
         });
         const open = SettingsManager.get('previewOpen');
         const last = SettingsManager.get('previewView') || {};
@@ -8375,9 +8389,25 @@
           setPreviewOption('previewLinkTree', !(SettingsManager.get('previewLinkTree') !== false)));
         document.getElementById('btn-preview-changes').addEventListener('click', () =>
           setPreviewOption('previewChangesOnly', SettingsManager.get('previewChangesOnly') !== true));
+        document.getElementById('btn-preview-level-down').addEventListener('click', () => previewCtl.stepLevel(-1));
+        document.getElementById('btn-preview-level-up').addEventListener('click', () => previewCtl.stepLevel(1));
+        document.getElementById('btn-preview-collapse-all').addEventListener('click', () => previewCtl.setLevel(1));
+        document.getElementById('btn-preview-expand-all').addEventListener('click', () => previewCtl.setLevel(Infinity));
         mountPreviewPanes();
         syncPreviewControls();
         schedulePreviewRefresh(0);
+      }
+
+      // The level read-out and which steps are possible, after every relayout.
+      function syncPreviewLevel() {
+        const out = document.getElementById('preview-level');
+        if (!out || !previewCtl) return;
+        const now = previewCtl.level();
+        out.textContent = now.more ? `Level ${now.level}` : `Level ${now.level} · all`;
+        document.getElementById('btn-preview-level-down').disabled = now.level <= 1;
+        document.getElementById('btn-preview-collapse-all').disabled = now.level <= 1;
+        document.getElementById('btn-preview-level-up').disabled = !now.more;
+        document.getElementById('btn-preview-expand-all').disabled = !now.more;
       }
 
       // Inside each .cm-mergeViewEditor, over the editor (CSS "JSON PREVIEW").

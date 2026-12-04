@@ -817,7 +817,7 @@ node tests/value_equiv.test.js    #  40 checks: equivalent-value rules, kind-3 a
 node tests/import_merge.test.js   #  15 checks: Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks: line → key / value / path, for the right-click menu
 node tests/format.test.js         #  33 checks: inline arrays (plain values on one line), alignment, line reader
-node tests/json_preview.test.js   #  85 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
+node tests/json_preview.test.js   #  95 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
 # and tests/selftest.html for the same assertions in a real browser (78 checks)
 ```
 
@@ -1123,7 +1123,7 @@ node tests/viewport_diff.test.js  #   4 checks — status-bar count stays line-b
 node tests/value_equiv.test.js    #  40 checks — equivalent-value rules, kind-3 alignment, row check
 node tests/import_merge.test.js   #  15 checks — Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks — line → key / value / path, for the right-click menu
-node tests/json_preview.test.js   #  85 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
+node tests/json_preview.test.js   #  95 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, paths
 ```
 Plus `tests/selftest.html` (78 checks) for the same assertions in a real browser.
 The **data-integrity corpus blocks**: valid data must survive the repair chain unchanged.
@@ -1203,6 +1203,7 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 40. Right-click a Preview row — Copy key / value / both / path, Expand recursively, Collapse children, **Show in Response** lands on that line (also inside a record of a `{data:[…]}` envelope); a 250-item array opens as `[0 … 99] [100 … 199] [200 … 249]`
 41. Invalid or empty JSON on a side — that side shows Response and the switch says why; fix it and Preview returns. Settings → Preview: set each of the four options, reload, the controls come back set
 42. Word wrap on, a long changed value: hover a line in either panel — it gets a light tint and a left edge, its partner in the other panel a lighter one; a line only one side has marks nothing opposite (or its blank gap row with Block Diff). Same in Preview, linked
+43. Preview → − / + step the level one at a time (Level 1 = top-level keys), Collapse all returns to Level 1, Expand all ends on "Level N · all" with + disabled; on a large collection a level over 100,000 rows is refused with a notice naming the level shown
 
 ## Common Tasks
 
@@ -1633,7 +1634,14 @@ re-diffs anything.
 - **Glue:** `initPreview`, `setPreviewView`, `applyOpenPreference` (ingest + branch switch), `schedulePreviewRefresh` (first line of `updateDiffStatus`), `openPreviewMenu` (feeds the existing `contextActions` a Preview context; `ctx.isPreview` hides editor-only actions), `showPreviewNodeInResponse` → `revealKeyPath`. ↑ ↓ route to `previewCtl.next` while a panel shows Preview.
 - **Lesson — never repaint between mousedown and click.** The browser drops a `click` whose target was detached; selection is marked in place (`markSel`), not by repainting rows.
 - **No work while nobody looks:** with both panels in Response, the refresh is an O(1) check.
-- **Status:** `tests/json_preview.test.js` 85 checks. Checked in the app (light/dark, linked/unlinked, Changes only, menu, fallback, settings reload) and on 2 × 30.1 MB / 66,682 records: toggle 4–9 ms, next difference ~20 ms, Expand all 84 ms to the cap.
+- **Levels** (result bar while Preview shows: Collapse all · − *Level N* + · Expand all; Alt+− / Alt++ in the tree):
+  `expandToLevel(m, level, open, side, filter)` opens exactly N JSON levels (root's keys = level 1). Buckets are
+  not a level — they open with their array. A level opens whole or not at all within the 100,000-row cap, and
+  building stops as soon as a level is over it. *Level N* is read back from the rows (`openLevel`), so manual
+  toggles move it; "· all" once a step proved nothing is deeper. Changes only → only changed branches open.
+  Node: 66,682 records, level 2 427 ms the first time (pairing the records, as opening `data` by hand), 7 ms
+  after; level 3 over the cap stops in 79 ms. Node cache name is `n.level` — `n.lv` is an array node's left values.
+- **Status:** `tests/json_preview.test.js` 95 checks. Checked in the app (light/dark, linked/unlinked, Changes only, menu, fallback, settings reload) and on 2 × 30.1 MB / 66,682 records: toggle 4–9 ms, next difference ~20 ms, Expand all 84 ms to the cap.
 
 ### 9 / 10. Large collections — our own record matching + field model + windowed render
 - **Symptom (two separate reports, same root cause):** large CSV-derived JSON either froze the

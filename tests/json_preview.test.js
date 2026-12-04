@@ -12,6 +12,7 @@
  *   ROWS     — linked rows align both sides (blank rows for one-sided nodes);
  *              unlinked rows show one side; Changes only hides equal rows.
  *   EXPAND   — Chrome's initial expansion, and Expand-all's 100,000-row cap.
+ *   LEVEL    — expand to level N: buckets are not a level, whole levels within the cap.
  *   NAV      — next / previous difference walks only the differences, wraps.
  *   PATH     — paths round-trip through KeyCompare.parsePath.
  *   REUSE    — the record collection takes pairing + status from JSONAlign's
@@ -235,6 +236,46 @@ for (const [n, want] of [[1, 1], [100, 100], [101, 100], [250, 100], [10000, 100
   check('EXPAND', 'expand all under the default cap is complete', !r2.capped, JSON.stringify(r2));
   P.collapseAll(mm.root, om);
   eqv('EXPAND', 'collapse all empties the set', om.size, 0);
+}
+
+// ---- LEVEL -----------------------------------------------------------------
+{
+  const doc = { a: { b: { c: { d: 1 } } }, list: Array.from({ length: 150 }, (_, i) => ({ id: i, x: { y: i } })), n: 1 };
+  const m = model(doc, undefined);
+  const rowsAt = (open) => P.visibleRows(m, { side: null, open, changesOnly: false });
+  const open = new Set();
+
+  let r = P.expandToLevel(m, 1, open, null, null);
+  eqv('LEVEL', 'level 1: the root\'s own keys', rowsAt(open).map(label).join(','), 'root,a,list,n');
+  check('LEVEL', 'level 1 says a deeper level exists', r.level === 1 && r.more && !r.capped, JSON.stringify(r));
+  eqv('LEVEL', 'openLevel reads it back', P.openLevel(rowsAt(open), open), 1);
+
+  r = P.expandToLevel(m, 2, open, null, null);
+  const two = rowsAt(open).map(label);
+  // Buckets are not a level: the array's buckets AND their items open at level 2.
+  check('LEVEL', 'level 2 opens a, the list with its buckets and items', two.includes('b') && two.includes('bucket') &&
+    two.filter((l) => /^\d+:$/.test(l)).length === 150 && !two.includes('id'), two.slice(0, 12).join(','));
+  eqv('LEVEL', 'level 2 reads back as 2', P.openLevel(rowsAt(open), open), 2);
+
+  r = P.expandToLevel(m, 1, open, null, null);
+  eqv('LEVEL', 'stepping down closes the deeper level', rowsAt(open).length, 4);
+
+  r = P.expandToLevel(m, 99, open, null, null);
+  check('LEVEL', 'past the deepest level: everything open, no more', !r.more && !r.capped && r.level === 4, JSON.stringify(r));
+
+  const big = model(Array.from({ length: 3000 }, (_, i) => ({ i, a: { b: i, c: i } })), undefined);
+  const ob = new Set();
+  r = P.expandToLevel(big, 3, ob, null, null, 5000);
+  check('LEVEL', 'a level over the cap is not opened by half', r.capped && r.level === 1, JSON.stringify(r));
+  check('LEVEL', 'capped: the levels below the cap stay open', P.openLevel(P.visibleRows(big, { side: null, open: ob, changesOnly: false }), ob) === 1, '');
+
+  // Changes only: a level opens only changed branches.
+  const mc = model({ same: { x: 1 }, diff: { x: 1, y: 2 } }, { same: { x: 1 }, diff: { x: 1, y: 3 } });
+  const oc = new Set();
+  const changed = (c) => { const st = P.status(mc, c); return st !== S.EQUAL && st !== S.IGNORED; };
+  P.expandToLevel(mc, 2, oc, null, changed);
+  check('LEVEL', 'changes only: equal branches stay closed', oc.has(P.kids(mc, mc.root).find((c) => c.key === 'diff').id) &&
+    !oc.has(P.kids(mc, mc.root).find((c) => c.key === 'same').id), [...oc].join(' | '));
 }
 
 // ---- NAV -------------------------------------------------------------------
