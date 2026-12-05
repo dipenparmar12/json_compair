@@ -62,6 +62,7 @@ json_compair/
 │       ├── json_align.js   # Record matcher + item/field diff model + block-level aligner (window.JSONAlign)
 │       ├── diff_ignore.js  # Exclude keys/patterns from the diff (window.DiffIgnore) — key-name matcher + line-scan
 │       ├── key_compare.js  # Keys dialog: match / different / one-side-only per key + filters + CSV/JSON export (window.KeyCompare)
+│       ├── key_compare_worker.js # Keys table off the main thread (parse + compare + counts) for pairs ≥ 512 KB
 │       ├── diff_view.js    # Which change blocks can fold + per-line change coverage for highlight styles (window.DiffView)
 │       ├── json_preview.js # Preview | Response: DevTools-style JSON tree over both panels (window.JSONPreview)
 │       └── diff-worker.js  # Web Worker: off-thread CSV→JSON (streaming, row-capped) + diff_match_patch helpers
@@ -1501,6 +1502,17 @@ tolerance, and pairs array elements with `JSONAlign.matchArray`, so the table an
 cannot disagree. Clicking a row closes the dialog and walks the path down the pretty-printed
 pane (`findKeyLine`, exact indentation per level), paging a windowed collection first.
 Measured: the snapshot in 47 ms; 2,000 × 158 records (316k rows) in ~0.6 s.
+
+**Large pairs run in `key_compare_worker.js`** (`kcComputeInWorker`, ≥ `PROGRESS_MIN_BYTES`).
+`JSON.parse` of a 200 MB side cannot be sliced, so on the main thread opening Keys at
+2 × 212 MB was one 6.4 s task. The text goes over in 4 MB slices (panes sliced from their CM6
+`Text` via `getDocumentPair().docs`, never one flattened string), the worker parses, compares,
+counts and returns rows in 20k batches; progress panel + Cancel (terminates the worker). One
+worker per run, terminated after, so both parsed documents are freed. Closing the dialog
+cancels a run and releases every row. Row cap: 2 M, or **1 M above 64 MB combined** — with
+two 212 MB documents in the heap, holding 2 M rows made each major GC a 170–480 ms pause.
+The summary says "in the first N of M records" when the cap cut the walk. Not reused:
+`_alignHandle.roots` — cloning parsed roots into a worker costs about what parsing does.
 
 ### 13. Folded changes and highlight styles — `diff_view.js` + the diffView block in index.html
 Both change only what is DRAWN. Chunks, counts and the diff itself are untouched, so neither
