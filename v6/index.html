@@ -2590,6 +2590,27 @@
         realignPanes();
       }
 
+      // MergeView pads the shorter panel with spacer blocks so unchanged lines
+      // sit side by side; opposite an empty or short panel that is ONE block as
+      // tall as the other document. @codemirror/view 6.34 caps the DOM at
+      // 7,000,000 px and divides by zero when a single block fills the cap
+      // (fixed upstream in 6.43.15, which needs @codemirror/state 6.7): the
+      // padded panel's height map goes NaN and every later write to it throws.
+      // Measured: a 31.6 MB JSON pasted into the left panel (12 M px wrapped)
+      // broke the empty right one, and pasting into it then failed with
+      // "Processing failed". So no spacer pass while a panel is that tall. No
+      // spacer is taller than the taller panel, so below the cap every block
+      // stays scalable; above it the panels hold raw text (aligned renders are
+      // windowed), where there are no rows to line up.
+      const SPACER_MAX_PX = 6000000;
+      function guardSpacers(mv) {
+        const measure = mv.measure;
+        mv.measure = function () {
+          if (Math.max(this.a.contentHeight, this.b.contentHeight) > SPACER_MAX_PX) return;
+          measure.call(this);
+        };
+      }
+
       // MergeView aligns the panes with spacers, recomputed from a listener
       // when either pane's height changes — but it skips that pass when the
       // same update carries its own spacer change, so after both panes'
@@ -3221,6 +3242,7 @@
           collapseUnchanged: mergeSettings.collapseUnchanged ? { margin: 3, minSize: 4 } : undefined,
           diffConfig: buildDiffConfig(mergeSettings.scanLimit, 0),
         });
+        guardSpacers(mergeView);
         _chunkScanLimit = _appliedScanLimit;
 
         // Add per-pane control buttons
@@ -4944,6 +4966,7 @@
           collapseUnchanged: newSettings.collapseUnchanged ? { margin: 3, minSize: 4 } : undefined,
           diffConfig: buildDiffConfig(newSettings.scanLimit, leftContent.length + rightContent.length),
         });
+        guardSpacers(mergeView);
         // The constructor diffs with exactly that config, so the fresh chunks and
         // the applied limit agree.
         _chunkScanLimit = _appliedScanLimit;
