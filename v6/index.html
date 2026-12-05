@@ -256,7 +256,7 @@
                 <input type="checkbox" id="setting-word-wrap" checked />
                 <div class="setting-text">
                   <div class="setting-title">Word Wrap</div>
-                  <div class="setting-desc">Wrap long lines to fit editor width</div>
+                  <div class="setting-desc">Wrap long lines to fit editor width. A panel over 32 MB is not wrapped, so it scrolls smoothly.</div>
                 </div>
               </label>
               
@@ -1221,7 +1221,19 @@
 
       // Word wrap compartment for dynamic reconfiguration
       const wordWrapCompartment = new Compartment();
-      
+      // Word wrap stops for a panel over WRAP_MAX_CHARS, and comes back when it
+      // shrinks; the setting itself is not touched. A wrapped panel that tall
+      // keeps re-measuring as it scrolls (CM6 view 6.34 logs "Measure loop
+      // restarted"). Measured, long tasks over 10 scroll jumps with wrap on:
+      // one panel 30 MB 0–1.0 s (none over 100 ms), 48 MB 1.1 s, 105 MB 2.4 s
+      // with tasks to 350 ms (unwrapped: 0.45 s, max 68 ms); 2 × 105 MB 4.4 s,
+      // max 393 ms (unwrapped: 1.9 s, max 150 ms). Constant objects, so a doc
+      // change that stays on the same side of the limit changes no facet.
+      const WRAP_MAX_CHARS = 32 * 1024 * 1024;
+      const WRAP_ON = { class: 'cm-lineWrapping' }, WRAP_OFF = {};
+      const lineWrapping = EditorView.contentAttributes.compute(['doc'],
+        s => s.doc.length > WRAP_MAX_CHARS ? WRAP_OFF : WRAP_ON);
+
       // Theme compartment for dynamic theme switching
       const themeCompartment = new Compartment();
 
@@ -3213,7 +3225,7 @@
               basicSetup,
               diffViewExtensions,
               json(),
-              wordWrapCompartment.of(wordWrapEnabled ? EditorView.lineWrapping : []),
+              wordWrapCompartment.of(wordWrapEnabled ? lineWrapping : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -3226,7 +3238,7 @@
               basicSetup,
               diffViewExtensions,
               json(),
-              wordWrapCompartment.of(wordWrapEnabled ? EditorView.lineWrapping : []),
+              wordWrapCompartment.of(wordWrapEnabled ? lineWrapping : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -3812,7 +3824,7 @@
         wordWrapEnabled = document.getElementById('setting-word-wrap').checked;
         SettingsManager.set('wordWrap', wordWrapEnabled);
         
-        const wrapExtension = wordWrapEnabled ? EditorView.lineWrapping : [];
+        const wrapExtension = wordWrapEnabled ? lineWrapping : [];
         
         mergeView.a.dispatch({
           effects: wordWrapCompartment.reconfigure(wrapExtension)
@@ -4960,7 +4972,7 @@
               basicSetup,
               diffViewExtensions,
               json(),
-              wordWrapCompartment.of(newWordWrap ? EditorView.lineWrapping : []),
+              wordWrapCompartment.of(newWordWrap ? lineWrapping : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -4973,7 +4985,7 @@
               basicSetup,
               diffViewExtensions,
               json(),
-              wordWrapCompartment.of(newWordWrap ? EditorView.lineWrapping : []),
+              wordWrapCompartment.of(newWordWrap ? lineWrapping : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
