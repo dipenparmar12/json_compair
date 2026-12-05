@@ -6989,11 +6989,26 @@
         }));
       }
 
+      // Format, Minify and Sort keys parse and rewrite the whole panel in one
+      // blocking step: 105 MB takes ~6 s and 1.5 GB, 212 MB ~13 s and 3 GB.
+      // The repair chain already refuses above its MAX_BYTES (32 MB), but its
+      // refusal read as a parse error ("Unable to parse input as JSON (line 1,
+      // column 1): Too large to repair") on perfectly valid JSON. Same limit,
+      // said as a size.
+      function parseForRewrite(text) {
+        const max = window.JSONRepairKit.MAX_BYTES;
+        if (text.length > max) {
+          const mb = (n) => Math.round(n / 1048576) + ' MB';
+          throw new Error(`too large (${mb(text.length)}); Format, Minify and Sort keys work up to ${mb(max)}`);
+        }
+        return window.parseFlexibleJSON(text);
+      }
+
       // Format each pane independently.
       // `side` ('left' | 'right') formats that panel only.
       function formatJSON(side) {
         transformPanes((text) => {
-          const parsed = window.parseFlexibleJSON(text);
+          const parsed = parseForRewrite(text);
           return { ok: true, text: prettyJSON(parsed) };
         }, 'Formatted', side === 'left' || side === 'right' ? side : null);
       }
@@ -7010,7 +7025,7 @@
         const wasBlock = blockDiffEnabled();
         if (wasBlock) setBlockDiff(false);
         transformPanes((text) => {
-          const parsed = window.parseFlexibleJSON(text);
+          const parsed = parseForRewrite(text);
           return { ok: true, text: JSON.stringify(parsed) };
         }, 'Minified');
         if (wasBlock) {
@@ -7039,7 +7054,7 @@
       // Sort keys A→Z at every level.
       function sortJSON() {
         transformPanes((text) => {
-          const parsed = window.parseFlexibleJSON(text);
+          const parsed = parseForRewrite(text);
           return { ok: true, text: prettyJSON(window.sortJSONKeys(parsed)) };
         }, 'Sorted keys');
       }
