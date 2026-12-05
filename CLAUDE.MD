@@ -91,18 +91,31 @@ Loaded via ES Module Import Maps from unpkg.com:
 ```javascript
 // Import map (unpkg) — see <script type="importmap"> in v6/index.html
 {
-  "@codemirror/state": "6.4.1",
-  "@codemirror/view": "6.34.1",
-  "@codemirror/language": "6.10.3",
-  "@codemirror/commands": "6.7.1",
-  "@codemirror/lang-json": "6.0.1",
-  "@codemirror/merge": "6.12.2",   // >= 6.12 for DiffConfig.override (Diff Engine §12)
-  "@codemirror/search": "6.5.6",
-  "@codemirror/autocomplete": "6.18.1",
-  "@codemirror/lint": "6.8.2",
-  "@codemirror/theme-one-dark": "6.1.3"
+  "@codemirror/state": "6.7.6",    // view >= 6.43 needs ^6.7
+  "@codemirror/view": "6.44.2",
+  "@codemirror/language": "6.12.4", // 6.13 adds a @codemirror/streamparser import
+  "@codemirror/commands": "6.11.2",
+  "@codemirror/lang-json": "6.0.2",
+  "@codemirror/merge": "6.12.3",   // >= 6.12 for DiffConfig.override (Diff Engine §12);
+                                   // NOT 6.13: it pads the top of a pane by the difference
+                                   // in scroll position, and our panes scroll separately
+  "@codemirror/search": "6.7.3",
+  "@codemirror/autocomplete": "6.20.4",
+  "@codemirror/lint": "6.9.8",
+  "@codemirror/theme-one-dark": "6.1.3",
+  "@marijn/find-cluster-break": "1.0.4", // state's only dependency
+  "@lezer/common": "1.5.7", "@lezer/highlight": "1.2.5", "@lezer/lr": "1.4.13", "@lezer/json": "1.0.3"
 }
 ```
+
+Every module a package imports needs its own entry, or the page fails to load.
+Two workarounds in `v6/index.html` outlived the upgrade to view 6.44.2, and both
+were re-measured (2 × 105 MB and 2 × 212 MB, headless Edge): `WRAP_MAX_CHARS`
+(word wrap off for a panel over 32 MiB — wrapped, view 6.44.2 still restarts its
+measure loop while scrolling) and `guardSpacers` (no MergeView spacer pass while a
+panel is over 6 M px — without it, the second paste of a raw 2 × 212 MB pair takes
+3× as long and wheel scrolling stalls). The spacer division by zero it was written
+for is fixed upstream (6.43.15). The numbers are in the comments above each.
 
 Loaded separately via `<script>` (cdnjs), exposed as globals:
 - `pako` 2.1.0 — gzip compression for URL sharing
@@ -1332,7 +1345,7 @@ Understand the split before touching diff/perf code:
   `diff_match_patch` is still `<script>`-loaded but effectively unused.
 
 ### 3. scanLimit is a CORRECTNESS knob, not just a speed knob (~line 1669)
-- Read this before touching `clampScanLimit()`. In `@codemirror/merge` 6.7.2 the applied limit
+- Read this before touching `clampScanLimit()`. In `@codemirror/merge` 6.7.2 (unchanged through 6.12.3) the applied limit
   is `scanLimit >> 1`, and `findSnake()` bails on **absolute character counts**:
 
       min(lenA,lenB) > scanLimit*16  ->  crudeMatch()          (coarser, still useful)
@@ -1365,7 +1378,7 @@ Understand the split before touching diff/perf code:
   scanLimit is a function of document length, so a value left over from smaller content
   silently re-introduces the bail. See memory [[v6-scanlimit-freeze]].
 - **`reconfigure({diffConfig})` does NOT re-diff — the limit must be right BEFORE the write.**
-  In `@codemirror/merge` 6.7.2, `MergeView.reconfigure()` assigns `this.diffConf` and calls
+  In `@codemirror/merge` 6.7.2 (unchanged through 6.12.3), `MergeView.reconfigure()` assigns `this.diffConf` and calls
   `scheduleMeasure()`; chunks are rebuilt *only* inside `MergeView.dispatch()` on a doc change,
   from the `diffConf` live at that instant. So "write the panes, then raise scanLimit" — which
   is what this code did — leaves the visible diff computed at the low transition cap forever.
