@@ -1471,6 +1471,9 @@
         return {
           left: mergeView.a.state.doc.toString(),
           right: mergeView.b.state.doc.toString(),
+          // The immutable CM6 Text objects too: a cheap identity for caching,
+          // and slices without flattening a 200 MB string (Keys).
+          docs: { left: mergeView.a.state.doc, right: mergeView.b.state.doc },
           truncated: truncated,
           source: 'panes'
         };
@@ -10660,8 +10663,28 @@
         catch (e) { return side === 'left' ? 'Left' : 'Right'; }
       }
 
-      /** (Re)compute when the documents or the comparison settings changed. */
-      function kcCompute() {
+      // What a result was computed from. The panes are keyed by their Text
+      // objects (immutable, so identity is equality); comparing two 200 MB
+      // strings would flatten and scan both.
+      function kcKeyOf(pair) {
+        const src = pair.docs || pair;
+        return { left: src.left, right: src.right, gen: _ignoreGen,
+                 tol: numToleranceActive(), exp: expandActive(), eq: equivActive() };
+      }
+      function kcSameKey(a, b) {
+        return !!(a && b && a.left === b.left && a.right === b.right && a.gen === b.gen &&
+                  a.tol === b.tol && a.exp === b.exp && a.eq === b.eq);
+      }
+      const kcInvalid = (side) => `The ${side} panel is not valid JSON. Use Format ▾ → Fix JSON, then reopen.`;
+
+      /**
+       * (Re)compute when the documents or the comparison settings changed.
+       * Resolves when kcState is current, or when the run was cancelled.
+       * Above PROGRESS_MIN_BYTES the work runs in key_compare_worker.js: two
+       * 200 MB documents were one 6.4 s blocked task here, most of it
+       * JSON.parse, which cannot be split into slices.
+       */
+      async function kcCompute() {
         kcState.error = null;
         const pair = getDocumentPair();
         if (!pair) {
@@ -10669,17 +10692,19 @@
           kcState.error = 'Only part of this collection is on screen and the complete copy was lost. Reload the panel first.';
           return;
         }
-        const tol = numToleranceActive();
-        const exp = expandActive();
-        const k = kcState.key;
-        if (kcState.result && k && k.left === pair.left && k.right === pair.right &&
-            k.gen === _ignoreGen && k.tol === tol && k.exp === exp && k.eq === equivActive()) return;
+        const key = kcKeyOf(pair);
+        if (kcState.result && kcSameKey(kcState.key, key)) return;
+        if (_kcRun && kcSameKey(_kcRun.key, key)) return _kcRun.promise;
+        kcCancelRun();
+        const size = pair.left.length + pair.right.length;
+        if (size >= PROGRESS_MIN_BYTES && typeof Worker !== 'undefined') return kcComputeInWorker(pair, key);
 
+        const tol = key.tol, exp = key.exp;
         let L, R;
         try { L = JSON.parse(pair.left); }
-        catch (e) { kcState.result = null; kcState.error = 'The left panel is not valid JSON. Use Format ▾ → Fix JSON, then reopen.'; return; }
+        catch (e) { kcState.result = null; kcState.error = kcInvalid('left'); return; }
         try { R = JSON.parse(pair.right); }
-        catch (e) { kcState.result = null; kcState.error = 'The right panel is not valid JSON. Use Format ▾ → Fix JSON, then reopen.'; return; }
+        catch (e) { kcState.result = null; kcState.error = kcInvalid('right'); return; }
         // Same rule as the panes, so a key inside JSON stored as text is a
         // row here and clicking it finds it there.
         if (exp) {
@@ -10698,18 +10723,120 @@
           rows: window.KeyCompare.counts(res.rows, false)
         };
         kcState.records = res.rootArray ? { left: L.length, right: R.length } : null;
-        kcState.key = { left: pair.left, right: pair.right, gen: _ignoreGen, tol, exp, eq: equivActive() };
+        kcState.key = key;
         kcState.ms = performance.now() - t0;
         kcState.drawn = null;
+      }
+
+      // The run in flight: { key, worker, job, cancelled, promise, end }.
+      let _kcRun = null;
+      const KC_PART_CHARS = 4 << 20;   // one postMessage ≈ 12 ms; a 105 MB string at once was 79 ms
+      const KC_BATCH_ROWS = 20000;     // rows per message back, so receiving stays small too
+      // Row cap: KeyCompare's own 2,000,000, or 1,000,000 past JSONAlign's
+      // MAX_BYTES. Next to two 212 MB documents, 2 M rows made each major GC a
+      // 170–480 ms pause; 1 M measured none. At 2 × 31 MB, 1.33 M rows: none.
+      const KC_MAX_ROWS = 2000000, KC_HUGE_MAX_ROWS = 1000000, KC_HUGE_BYTES = 64000000;
+      const KC_PHASES = [
+        { key: 'send',    label: 'Handing the documents over', weight: 8 },
+        { key: 'parse',   label: 'Loading datasets',           weight: 30 },
+        { key: 'compare', label: 'Comparing keys',             weight: 40 },
+        { key: 'columns', label: 'Counting keys',              weight: 4 },
+        { key: 'rows',    label: 'Building the table',         weight: 18 }
+      ];
+
+      function kcCancelRun() {
+        if (_kcRun) { _kcRun.cancelled = true; _kcRun.end(); }
+      }
+
+      function kcComputeInWorker(pair, key) {
+        const worker = new Worker('./utils/key_compare_worker.js?v=' + WORKER_VERSION);
+        const job = window.ProcessingUI ? window.ProcessingUI.start({ title: 'Comparing keys', phases: KC_PHASES }) : null;
+        const total = pair.left.length + pair.right.length;
+        const maxRows = total > KC_HUGE_BYTES ? KC_HUGE_MAX_ROWS : KC_MAX_ROWS;
+        const run = { key, worker, job, cancelled: false };
+        _kcRun = run;
+        const t0 = performance.now();
+        run.promise = new Promise((resolve) => {
+          let meta = null, rows = null;
+          run.end = () => {
+            worker.terminate();
+            if (job) job.finish();
+            if (_kcRun === run) _kcRun = null;
+            if (run.cancelled && !kcState.result) kcState.error = 'Cancelled. Close and open Keys again to compare.';
+            resolve();
+          };
+          const fail = (msg) => { kcState.result = null; kcState.error = msg; run.end(); };
+          worker.onerror = (e) => { e.preventDefault(); fail('Could not compare keys: ' + (e.message || 'the worker failed') + '.'); };
+          worker.onmessage = (e) => {
+            if (run.cancelled) return;
+            const m = e.data;
+            if (m.type === 'phase') { if (job) job.phase(m.key); }
+            else if (m.type === 'progress') { if (job) job.update(m.done, m.total, `${fmtNum(m.done)} / ${fmtNum(m.total)} records`); }
+            else if (m.type === 'error') fail(kcInvalid(m.side));
+            else if (m.type === 'meta') {
+              meta = m; rows = [];
+              if (job) { job.phase('rows'); job.update(0, m.rowCount); }
+            } else if (m.type === 'rows') {
+              for (let i = 0; i < m.rows.length; i++) rows.push(m.rows[i]);
+              if (job) job.update(rows.length, meta.rowCount);
+            } else if (m.type === 'done') {
+              kcState.result = { rows, totals: meta.totals, rootArray: meta.rootArray, truncated: meta.truncated, maxRows };
+              kcState.cols = meta.cols;
+              kcState.counts = meta.counts;
+              kcState.records = meta.records;
+              kcState.key = key;
+              kcState.ms = performance.now() - t0;
+              kcState.drawn = null;
+              run.end();
+            }
+          };
+        });
+        if (job) job.onCancel(() => { run.cancelled = true; run.end(); });
+        // Hand the text over in slices, yielding between them. The panes are
+        // sliced from their CM6 Text, never flattened into one huge string.
+        (async () => {
+          if (job) job.phase('send');
+          let sent = 0;
+          for (const side of ['left', 'right']) {
+            const doc = pair.docs ? pair.docs[side] : null, str = pair[side];
+            const n = doc ? doc.length : str.length;
+            for (let i = 0; i < n; i += KC_PART_CHARS) {
+              if (run.cancelled) return;
+              const j = Math.min(n, i + KC_PART_CHARS);
+              worker.postMessage({ type: 'part', side, text: doc ? doc.sliceString(i, j) : str.slice(i, j) });
+              sent += j - i;
+              if (job) job.update(sent, total);
+              await window.ProcessingUI.yieldToUI();
+            }
+          }
+          if (run.cancelled) return;
+          worker.postMessage({
+            type: 'run', batch: KC_BATCH_ROWS,
+            rules: {
+              patterns: ignorePredicate ? ignorePatterns : [], scope: ignoreScope,
+              numTol: key.tol, equiv: key.eq ? equivCfg : null, expand: key.exp, maxRows
+            }
+          });
+        })();
+        return run.promise;
       }
 
       function kcApplyFilter() {
         const isCol = kcState.mode === 'columns';
         const items = isCol ? kcState.cols : kcState.result.rows;
         const q = kcState.query.trim().toLowerCase();
-        kcState.view = (kcState.filter === 'all' && !q)
-          ? items
-          : items.filter(it => window.KeyCompare.matches(it, kcState.filter, q, isCol));
+        const KC = window.KeyCompare;
+        if (kcState.filter === 'all' && !q) kcState.view = items;
+        else if (!isCol && !q) {
+          // A row's filter depends on its status alone: decide once per status,
+          // not once per row (2,000,000 rows took 123 ms through matches()).
+          const keep = {};
+          for (const s of ['equal', 'changed', 'leftOnly', 'rightOnly', 'ignored'])
+            keep[s] = KC.matches({ status: s }, kcState.filter, '', false);
+          const out = [];
+          for (let i = 0; i < items.length; i++) if (keep[items[i].status]) out.push(items[i]);
+          kcState.view = out;
+        } else kcState.view = items.filter(it => KC.matches(it, kcState.filter, q, isCol));
         kcState.drawn = null;
       }
 
@@ -10738,8 +10865,12 @@
         const isCol = kcState.mode === 'columns';
         const c = kcState.counts.columns;
         const rec = kcState.records;
-        const recBit = rec && (rec.left > 1 || rec.right > 1)
-          ? ` across ${fmtNum(rec.left)} / ${fmtNum(rec.right)} records` : '';
+        // Past the row cap the counts cover only the records walked: say so.
+        const rows = kcState.result.rows, last = kcState.result.truncated && rows[rows.length - 1];
+        const upTo = last ? Math.max(last.li ?? -1, last.ri ?? -1) + 1 : 0;
+        const recBit = !(rec && (rec.left > 1 || rec.right > 1)) ? ''
+          : upTo ? ` in the first ${fmtNum(upTo)} of ${fmtNum(rec.left)} / ${fmtNum(rec.right)} records`
+          : ` across ${fmtNum(rec.left)} / ${fmtNum(rec.right)} records`;
         document.getElementById('kc-summary').innerHTML =
           `<strong>${fmtNum(c.all)}</strong> keys${recBit} · `
           + `<span class="kc-t-equal">${fmtNum(c.valuesMatch)} match</span> · `
@@ -10774,7 +10905,7 @@
         if (ignorePatterns.length) foot.push(`Ignoring ${ignorePatterns.map(p => `<code>${escapeHtml(p)}</code>`).join(', ')}.`);
         if (numToleranceActive() != null) foot.push(`Numbers within ±${numToleranceActive()} count as equal.`);
         if (equivActive()) foot.push('Value rules are on (Ignore ▾ → Equivalent values).');
-        if (kcState.result.truncated) foot.push('<strong>Stopped at 2,000,000 rows</strong> — narrow the documents to see the rest.');
+        if (kcState.result.truncated) foot.push(`<strong>Stopped at ${fmtNum(kcState.result.maxRows || KC_MAX_ROWS)} rows</strong> — narrow the documents to see the rest.`);
         foot.push('Click a row to show it in the editors.');
         document.getElementById('kc-foot').innerHTML = foot.join(' ');
 
@@ -10853,28 +10984,35 @@
         const empty = document.getElementById('kc-empty');
         // A large pair takes a moment; let the dialog paint first.
         if (!kcState.result) {
-          document.getElementById('kc-scroll').style.display = 'none';
-          empty.style.display = '';
+          renderKeyCompare();   // clears the last table's summary and chips
           empty.textContent = 'Comparing keys…';
         }
-        setTimeout(() => {
-          kcCompute();
+        setTimeout(async () => {
+          await kcCompute();
           if (kcState.result) kcApplyFilter();
           renderKeyCompare();
           document.getElementById('kc-search').focus();
         }, 16);
       }
 
+      // Closing stops a run and lets go of the table: up to 2,000,000 rows,
+      // each holding its values, used to stay in memory for the whole session.
       function closeKeyCompare() {
         document.getElementById('kc-modal').style.display = 'none';
+        kcCancelRun();
+        Object.assign(kcState, { result: null, cols: null, counts: null, key: null,
+          view: [], drawn: null, records: null, error: null });
+        const host = document.getElementById('kc-rows');
+        if (host) host.innerHTML = '';
       }
 
       // Called after every comparison update: keep an open table current.
-      function refreshKeyCompareIfOpen() {
+      async function refreshKeyCompareIfOpen() {
         const modal = document.getElementById('kc-modal');
         if (!modal || modal.style.display === 'none') return;
         const before = kcState.result;
-        kcCompute();
+        await kcCompute();
+        if (modal.style.display === 'none') return;
         if (kcState.result !== before) {
           if (kcState.result) kcApplyFilter();
           renderKeyCompare();
@@ -11051,8 +11189,11 @@
           if (!el) return;
           const it = kcState.view[parseInt(el.dataset.i, 10)];
           if (!it) return;
+          // Closing releases the table, so carry what revealKeyPath needs.
+          const row = Object.assign({}, kcState.mode === 'columns' ? it.first : it,
+            { rootArray: kcState.result.rootArray });
           closeKeyCompare();
-          revealKeyPath(kcState.mode === 'columns' ? it.first : it);
+          revealKeyPath(row);
         });
         document.getElementById('kc-export-csv').addEventListener('click', () => kcExport('csv'));
         document.getElementById('kc-export-json').addEventListener('click', () => kcExport('json'));

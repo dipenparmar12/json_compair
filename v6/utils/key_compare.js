@@ -30,6 +30,7 @@
 
   // Row cap: the table is virtualized, but every row is an object in memory.
   // 2,000 records × 158 columns is 316k rows; this leaves plenty of headroom.
+  // The Keys dialog passes a lower opts.maxRows for very large pairs.
   var MAX_ROWS = 2000000;
 
   var hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
@@ -118,6 +119,7 @@
    *   equiv(value) → string            canonical form (ValueEquiv.make), or null
    *   matchArray(a, b, tol) → {pairs}  element pairing (JSONAlign.matchArray)
    *   maxRows
+   *   onProgress(done, total)          records walked, for a root array (worker progress)
    * @returns {{rows: object[], totals: object, rootArray: boolean, truncated: boolean}}
    *   row: { path, col, status, left, right, li, ri, note }
    *     status  'equal' | 'changed' | 'leftOnly' | 'rightOnly' | 'ignored'
@@ -146,6 +148,7 @@
     var ignore = rules.ignore, tol = rules.tol, canon = rules.canon;
     var cmp = rules.cmp, match = rules.match;
     var maxRows = opts.maxRows || MAX_ROWS;
+    var onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     var rows = [];
     var totals = { equal: 0, changed: 0, leftOnly: 0, rightOnly: 0, ignored: 0 };
     var truncated = false, found = false;
@@ -187,6 +190,7 @@
         var top = path === '' && rootArray;
         var pairs = match(x, y, cmp).pairs;
         for (var q = 0; q < pairs.length && !truncated; q++) {
+          if (top && onProgress && (q & 4095) === 0) onProgress(q, pairs.length);
           var i2 = pairs[q][0], j2 = pairs[q][1];
           var at = i2 !== null ? i2 : j2;
           var p2 = path + '[' + at + ']', c2 = col + '[*]';
