@@ -1,7 +1,7 @@
 # PRD — Preview: expand / collapse from a pinned parent row
 
 - **Document ID:** `2026-12-05_PREVIEW_PINNED_ROW_TOGGLE`
-- **Status:** Proposed (not started)
+- **Status:** Done — caret toggles the node; caret and text both land the row at `(i − k) × ROW_H`
 - **Area:** v6 Preview | Response (Diff Engine §17), `v6/utils/json_preview.js` — `stickyFor`, `paintSticky`, the `P.sticky` click handler
 - **Related:** `c056abe` feat(v6): pin the parent rows of the top row in Preview
 

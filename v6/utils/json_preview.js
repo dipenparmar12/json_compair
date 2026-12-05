@@ -50,6 +50,10 @@
   var ROW_H = 18, INDENT = 14, OVERSCAN = 20;
   var STICKY_MAX = 5;                 // VS Code: editor.stickyScroll.maxLineCount
 
+  // Where row i lands when its pinned copy at depth k is clicked: k rows below
+  // the top, so the k parents pinned above it stay pinned and it stays visible.
+  function pinnedScrollTop(i, k) { return Math.max(0, (i - k) * ROW_H); }
+
   var S = { NONE: 0, EQUAL: 1, CHANGED: 2, LEFT: 3, RIGHT: 4, IGNORED: 5 };
   var SEP = '\u0000';
 
@@ -1307,19 +1311,34 @@
       el.hidden = !C.shown[s];
       el.innerHTML = '<div class="jp-scroll" tabindex="0" role="tree" aria-label="' +
         (s === 'l' ? 'Left' : 'Right') + ' panel preview"><div class="jp-spacer"><div class="jp-layer"></div></div></div>' +
-        '<div class="jp-sticky" hidden title="Click to go to this row"></div>';
+        '<div class="jp-sticky" hidden title="Click to go to this row; the caret opens or closes it"></div>';
       host.appendChild(el);
       var P = { el: el, host: host, scroll: el.firstChild, spacer: el.firstChild.firstChild, layer: el.firstChild.firstChild.firstChild,
                 sticky: el.lastChild, raf: 0, expect: null };
-      // A pinned row goes to its own row: scrolled to the top, selected.
+      // A pinned row stands for its own row. Its caret opens / closes it; any
+      // click lands the row right under the parents still pinned above it
+      // (pinned at depth k -> k rows below the top), not under them.
+      function pinnedHit(e) {
+        var row = e.target.closest('.jp-row');
+        var i = row ? +row.dataset.i : NaN, n = isNaN(i) ? null : C.rows[s][i];
+        return n ? { i: i, n: n, k: Math.round(row.offsetTop / ROW_H) } : null;
+      }
       P.sticky.addEventListener('mousedown', function (e) { e.preventDefault(); });
       P.sticky.addEventListener('click', function (e) {
-        var row = e.target.closest('.jp-row');
-        var n = row && C.rows[s][+row.dataset.i];
-        if (!n) return;
-        P.scroll.scrollTop = (+row.dataset.i) * ROW_H;
-        select(s, n);
+        var hit = pinnedHit(e);
+        if (!hit) return;
+        if (e.target.closest('.jp-caret')) toggle(s, hit.n, e.altKey);
+        P.scroll.scrollTop = pinnedScrollTop(hit.i, hit.k);
+        select(s, hit.n);
         P.scroll.focus({ preventScroll: true });
+      });
+      P.sticky.addEventListener('contextmenu', function (e) {
+        if (e.shiftKey) return;
+        e.preventDefault();
+        var hit = pinnedHit(e);
+        if (!hit) return;
+        select(s, hit.n);
+        if (hooks.onContextMenu) hooks.onContextMenu(NAME[s], hit.n, e.clientX, e.clientY);
       });
       C.pane[s] = P;
       host.classList.toggle('is-preview', C.shown[s]);
@@ -1484,6 +1503,7 @@
     matchRanges: matchRanges,
     createSearchWalk: createSearchWalk,
     nodeAt: nodeAt,
+    pinnedScrollTop: pinnedScrollTop,
     levelOf: levelOf,
     openLevel: openLevel,
     collapseAll: collapseAll,

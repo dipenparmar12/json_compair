@@ -458,6 +458,14 @@ for (const [n, want] of [[1, 1], [100, 100], [101, 100], [250, 100], [10000, 100
               `expand all ${t4 - t3} ms · ${rows.length} rows flattened ${t5 - t4} ms`);
 }
 
+// Pinned parent rows: a click lands the row k rows below the top (under its
+// k pinned parents), never under them; clamped at the top of the tree.
+{
+  check('PINNED', 'depth 0 lands at its own row', P.pinnedScrollTop(10, 0) === 180);
+  check('PINNED', 'depth 2 lands two rows lower than the top', P.pinnedScrollTop(10, 2) === 144);
+  check('PINNED', 'clamped at 0', P.pinnedScrollTop(1, 3) === 0);
+}
+
 console.log(`\njson_preview: ${pass} passed, ${fail} failed`);
 if (failures.length) {
   console.log('\nFailures:\n  ' + failures.join('\n  '));
