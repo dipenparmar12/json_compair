@@ -14,6 +14,7 @@ Test data: `node tools/gen_dataset.js --format json --size 105MB --profile chang
 | [#37](https://github.com/dipenparmar12/json_compair/issues/37) | `@codemirror/merge` held at 6.12.3 | No upstream fixes from 6.13+ | 6.13 breaks panels that scroll separately (scroll lock off) |
 | [#38](https://github.com/dipenparmar12/json_compair/issues/38) | Format / Minify / Sort keys stop at 32 MB, no Cancel | Larger JSON cannot be reformatted in the app | One blocking parse + stringify: 105 MB 5.7 s / 1.5 GB heap, 212 MB 12.7 s / 3.1 GB. Needs a worker with progress and Cancel |
 | [#39](https://github.com/dipenparmar12/json_compair/issues/39) | Word wrap off for panels over 32 MB | Long lines in huge panels are not wrapped | Wrapped panels that tall keep re-measuring on scroll: 2 × 105 MB, 10 jumps 7.3–11.6 s without the limit vs 0.8–1.7 s with it (view 6.44.2) |
+| [#40](https://github.com/dipenparmar12/json_compair/issues/40) | Preview: pinned parent rows cannot expand / collapse | Caret on a pinned row does nothing; clicking lands the row under its own pinned parents, so the user scrolls up to find it | UX gap in `c056abe`; PRD `docs/PRD/2026-12-05_PREVIEW_PINNED_ROW_TOGGLE.md` |
 
 ## Also tracked elsewhere
 
