@@ -4088,7 +4088,7 @@
           if (rows) { _lastDiffMode = 'rows'; return rows; }
         }
         _lastDiffMode = 'default';
-        return cmDiff(a, b, { scanLimit: fallbackScanLimit(a.length + b.length) });
+        return cmDiff(a, b, { scanLimit: fallbackScanLimit(a.length, b.length) });
       }
 
       // The effort for CM6's own diff, decided per call from the text actually
@@ -4099,11 +4099,23 @@
       // Myers on it: replacing one pane of an aligned 250 KB pair with the same
       // data unaligned was one 16 s blocked task. Such a pair gets the raw cap
       // for its size, which bails out at once.
+      //
+      // A lopsided pair needs more than that. CM6 gives up only when the
+      // SHORTER side is over 32 × scanLimit; below it, crudeMatch searches
+      // seeds of the LONGER side in the shorter one, a cost that grows with the
+      // longer side. 100 KB of text opposite a 31.6 MB panel: 9.6 s, for one
+      // change — and again on every keystroke. Measured at the raw caps: up to
+      // 1.3 s while the longer side is ≤ 1.5 MB, 1.2 s at 4 MB vs 100 KB. Past
+      // CRUDE_LONG_MAX such a pair gets the minimum effort: CM6 still finds the
+      // common start and end and one side inside the other, then gives up.
+      const CRUDE_LONG_MAX = 2 * 1024 * 1024;
       let _userScanLimit = SCAN_LIMIT_FLOOR;
-      function fallbackScanLimit(len) {
+      function fallbackScanLimit(lenA, lenB) {
         const live = _appliedScanLimit || SCAN_LIMIT_FLOOR;
         if (_alignedRender && !_rowAligned) return live;   // normalize-only output
-        return Math.min(live, clampScanLimit(_userScanLimit, len, false, 0));
+        const limit = Math.min(live, clampScanLimit(_userScanLimit, lenA + lenB, false, 0));
+        if (Math.max(lenA, lenB) > CRUDE_LONG_MAX && Math.min(lenA, lenB) <= limit * 32) return 2;
+        return limit;
       }
 
       // null when the two texts do not have the same number of rows — then they
