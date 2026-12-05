@@ -72,20 +72,21 @@
     <script type="importmap">
       {
         "imports": {
-          "@codemirror/state": "https://unpkg.com/@codemirror/state@6.4.1/dist/index.js",
-          "@codemirror/view": "https://unpkg.com/@codemirror/view@6.34.1/dist/index.js",
-          "@codemirror/language": "https://unpkg.com/@codemirror/language@6.10.3/dist/index.js",
-          "@codemirror/commands": "https://unpkg.com/@codemirror/commands@6.7.1/dist/index.js",
-          "@codemirror/lang-json": "https://unpkg.com/@codemirror/lang-json@6.0.1/dist/index.js",
-          "@codemirror/merge": "https://unpkg.com/@codemirror/merge@6.12.2/dist/index.js",
-          "@codemirror/search": "https://unpkg.com/@codemirror/search@6.5.6/dist/index.js",
-          "@codemirror/autocomplete": "https://unpkg.com/@codemirror/autocomplete@6.18.1/dist/index.js",
-          "@codemirror/lint": "https://unpkg.com/@codemirror/lint@6.8.2/dist/index.js",
+          "@codemirror/state": "https://unpkg.com/@codemirror/state@6.7.6/dist/index.js",
+          "@codemirror/view": "https://unpkg.com/@codemirror/view@6.44.2/dist/index.js",
+          "@codemirror/language": "https://unpkg.com/@codemirror/language@6.12.4/dist/index.js",
+          "@codemirror/commands": "https://unpkg.com/@codemirror/commands@6.11.2/dist/index.js",
+          "@codemirror/lang-json": "https://unpkg.com/@codemirror/lang-json@6.0.2/dist/index.js",
+          "@codemirror/merge": "https://unpkg.com/@codemirror/merge@6.12.3/dist/index.js",
+          "@codemirror/search": "https://unpkg.com/@codemirror/search@6.7.3/dist/index.js",
+          "@codemirror/autocomplete": "https://unpkg.com/@codemirror/autocomplete@6.20.4/dist/index.js",
+          "@codemirror/lint": "https://unpkg.com/@codemirror/lint@6.9.8/dist/index.js",
           "@codemirror/theme-one-dark": "https://unpkg.com/@codemirror/theme-one-dark@6.1.3/dist/index.js",
-          "@lezer/common": "https://unpkg.com/@lezer/common@1.2.2/dist/index.js",
-          "@lezer/highlight": "https://unpkg.com/@lezer/highlight@1.2.1/dist/index.js",
-          "@lezer/lr": "https://unpkg.com/@lezer/lr@1.4.2/dist/index.js",
-          "@lezer/json": "https://unpkg.com/@lezer/json@1.0.2/dist/index.js",
+          "@marijn/find-cluster-break": "https://unpkg.com/@marijn/find-cluster-break@1.0.4/src/index.js",
+          "@lezer/common": "https://unpkg.com/@lezer/common@1.5.7/dist/index.js",
+          "@lezer/highlight": "https://unpkg.com/@lezer/highlight@1.2.5/dist/index.js",
+          "@lezer/lr": "https://unpkg.com/@lezer/lr@1.4.13/dist/index.js",
+          "@lezer/json": "https://unpkg.com/@lezer/json@1.0.3/dist/index.js",
           "codemirror": "https://unpkg.com/codemirror@6.0.1/dist/index.js",
           "crelt": "https://unpkg.com/crelt@1.0.6/index.js",
           "style-mod": "https://unpkg.com/style-mod@4.1.2/src/style-mod.js",
@@ -1223,12 +1224,15 @@
       const wordWrapCompartment = new Compartment();
       // Word wrap stops for a panel over WRAP_MAX_CHARS, and comes back when it
       // shrinks; the setting itself is not touched. A wrapped panel that tall
-      // keeps re-measuring as it scrolls (CM6 view 6.34 logs "Measure loop
-      // restarted"). Measured, long tasks over 10 scroll jumps with wrap on:
+      // keeps re-measuring as it scrolls (CM6 logs "Measure loop restarted").
+      // Measured on view 6.34, long tasks over 10 scroll jumps with wrap on:
       // one panel 30 MB 0–1.0 s (none over 100 ms), 48 MB 1.1 s, 105 MB 2.4 s
       // with tasks to 350 ms (unwrapped: 0.45 s, max 68 ms); 2 × 105 MB 4.4 s,
-      // max 393 ms (unwrapped: 1.9 s, max 150 ms). Constant objects, so a doc
-      // change that stays on the same side of the limit changes no facet.
+      // max 393 ms (unwrapped: 1.9 s, max 150 ms). Still so on view 6.44.2
+      // (headless Edge): 2 × 105 MB wrapped 3.6–7.5 s against 1.0–1.7 s with
+      // this limit; 2 × 212 MB wrapped 19–25 s, max 2.1 s, against 5.5–7.8 s,
+      // max 0.6 s. Constant objects, so a doc change that stays on the same
+      // side of the limit changes no facet.
       const WRAP_MAX_CHARS = 32 * 1024 * 1024;
       const WRAP_ON = { class: 'cm-lineWrapping' }, WRAP_OFF = {};
       const lineWrapping = EditorView.contentAttributes.compute(['doc'],
@@ -2604,16 +2608,19 @@
 
       // MergeView pads the shorter panel with spacer blocks so unchanged lines
       // sit side by side; opposite an empty or short panel that is ONE block as
-      // tall as the other document. @codemirror/view 6.34 caps the DOM at
-      // 7,000,000 px and divides by zero when a single block fills the cap
-      // (fixed upstream in 6.43.15, which needs @codemirror/state 6.7): the
-      // padded panel's height map goes NaN and every later write to it throws.
-      // Measured: a 31.6 MB JSON pasted into the left panel (12 M px wrapped)
-      // broke the empty right one, and pasting into it then failed with
-      // "Processing failed". So no spacer pass while a panel is that tall. No
-      // spacer is taller than the taller panel, so below the cap every block
-      // stays scalable; above it the panels hold raw text (aligned renders are
-      // windowed), where there are no rows to line up.
+      // tall as the other document. The spacer pass walks every chunk on each
+      // height or viewport change, which on panels near CM6's 7,000,000 px
+      // DOM cap is slow. Measured on view 6.44.2 (headless Edge), raw
+      // 2 × 212 MB pair without this guard: the second paste 6.3 s, max task
+      // 3.0 s (2.1 s, max 1.3 s with it); 12 wheel steps up to 6.1 s (0.6 s);
+      // and "Measure loop restarted" (none). So no spacer pass while a panel
+      // is that tall. Above it the panels hold raw text (aligned
+      // renders are windowed), where there are no rows to line up. A panel
+      // that grows past the limit keeps the spacer it had: pasted left first,
+      // the right panel of a 2 × 105 MB pair stays 7.0 M px tall against
+      // 4.3 M px for the same amount of text on the left.
+      // (View 6.34 also divided by zero when one block filled the cap, which
+      // broke the padded panel; fixed in 6.43.15.)
       const SPACER_MAX_PX = 6000000;
       function guardSpacers(mv) {
         const measure = mv.measure;
