@@ -10310,7 +10310,9 @@
         } else if (diffIsDegraded()) {
           // CM6 gave up and returned one change spanning the document. Reporting
           // "1 changed block" here reads as a result; it is the absence of one.
-          setDiffSummary('warn', _renderDiffRatio > MYERS_MAX_DIFF_RATIO
+          // The ratio outlives the render it came from (a raw pair over
+          // MAX_BYTES keeps the last one), and Details only exists with a model.
+          setDiffSummary('warn', diffModel && _renderDiffRatio > MYERS_MAX_DIFF_RATIO
             ? 'These records differ too much for line-by-line highlighting — open Details for the exact breakdown'
             : 'Too large to match records — compared as plain text, so the highlighting is not precise');
         } else {
