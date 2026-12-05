@@ -4077,7 +4077,12 @@
       // Which path produced the last diff CM6 asked for: 'rows' | 'default'.
       let _lastDiffMode = 'default';
 
+      // Set for the first of writeAlignedPanes' two writes, whose diff is thrown
+      // away by the second: one change, no work.
+      let _diffBail = false;
+
       function structuralDiff(a, b) {
+        if (_diffBail) return a.length || b.length ? [new Change(0, a.length, 0, b.length)] : [];
         if (_alignedRender && _rowAligned) {
           const rows = rowAlignedDiff(a, b);
           if (rows) { _lastDiffMode = 'rows'; return rows; }
@@ -4488,7 +4493,7 @@
        * A full-document replacement makes CM6 re-diff the whole pair, so the LAST
        * write is the one that counts. The FIRST write is the dangerous one — there
        * one pane holds the new window while the other is still the old multi-MB
-       * document — so it runs on the low cap and bails out instantly.
+       * document — so its diff is skipped (`_diffBail`).
        */
       function writeAlignedPanes(left, right) {
         const finalLen = left.length + right.length;
@@ -4503,8 +4508,13 @@
         _blockAligning = true;
         try {
           if (aStale && bStale) {
-            setEffort(false, Number.MAX_SAFE_INTEGER);  // mismatched pair: bail cheap
-            setPaneIfChanged(mergeView.a, left);
+            // Mismatched pair: no diff at all. A low scanLimit was meant to make
+            // CM6 give up here, but it only gives up when the SHORTER side is
+            // over 64 × the limit; a new window under 128 KB against the old
+            // 31.6 MB right panel ran crudeMatch over all 31.6 MB — 19.9 s.
+            setEffort(false, Number.MAX_SAFE_INTEGER);
+            _diffBail = true;
+            try { setPaneIfChanged(mergeView.a, left); } finally { _diffBail = false; }
             setEffort(true, finalLen);                  // settled pair: real effort
             setPaneIfChanged(mergeView.b, right);
           } else if (aStale || bStale) {
