@@ -2,6 +2,14 @@
 
 # JSON Compare Tool
 
+> **v6 (CodeMirror 6) is the primary app**: open `index.html` and pick v6, or go to `v6/` directly.
+> It adds object-aware block diff, record matching and paging for large collections, JSON repair with
+> preview, CSV/TSV ingest, ignore patterns, numeric tolerance and equivalent values, a Keys table,
+> a DevTools-style Preview tree, branches and ZIP snapshots. Developer notes: [CLAUDE.MD](CLAUDE.MD).
+> Open problems: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+>
+> The sections below describe the legacy v5 (CodeMirror 5) build, which still works fully offline.
+
 A browser-based tool for comparing and formatting JSON data. This tool allows you to:
 
 - Format and compare two JSON objects side by side

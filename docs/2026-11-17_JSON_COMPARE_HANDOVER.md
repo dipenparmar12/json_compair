@@ -6,8 +6,8 @@ Sources: the three open GitHub issues, `CLAUDE.MD`, [PRD/16-large-dataset-phase1
 
 - **Branch:** `feat/2026-11-updates`, clean, with no commits ahead of `main`.
 - **Tests:** all 10 Node suites pass (361 checks).
-- **Issue 1 (complete export, Import Replace/Merge):** built in `ac5c56f` and `5677863`. The issue is still open.
-- **Issue 2 (Reset, separate from Clear all):** built in `7b3c3ee` and `c369637`. The issue is still open.
+- **Issue 1 (complete export, Import Replace/Merge):** built in `ac5c56f` and `5677863`. Closed on GitHub.
+- **Issue 2 (Reset, separate from Clear all):** built in `7b3c3ee` and `c369637`. Closed on GitHub.
 - **Issue 3 (smart, configurable formatting):** not started.
 - **Large datasets:** phase 1 was measurement only. Its six small fixes and the phase 2 redesign are not done.
 

@@ -839,7 +839,7 @@ node tests/value_equiv.test.js    #  40 checks: equivalent-value rules, kind-3 a
 node tests/import_merge.test.js   #  15 checks: Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks: line → key / value / path, for the right-click menu
 node tests/format.test.js         #  33 checks: inline arrays (plain values on one line), alignment, line reader
-node tests/json_preview.test.js   # 122 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
+node tests/json_preview.test.js   # 125 checks: Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
 # and tests/selftest.html for the same assertions in a real browser (78 checks)
 ```
 
@@ -1145,7 +1145,7 @@ node tests/viewport_diff.test.js  #   4 checks — status-bar count stays line-b
 node tests/value_equiv.test.js    #  40 checks — equivalent-value rules, kind-3 alignment, row check
 node tests/import_merge.test.js   #  15 checks — Import → Merge rules (recursion, arrays, kinds, null)
 node tests/json_context.test.js   #  26 checks — line → key / value / path, for the right-click menu
-node tests/json_preview.test.js   # 122 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
+node tests/json_preview.test.js   # 125 checks — Chrome summaries, buckets, pairing/status, linked rows, auto-expand, levels, search, paths
 ```
 Plus `tests/selftest.html` (78 checks) for the same assertions in a real browser.
 The **data-integrity corpus blocks**: valid data must survive the repair chain unchanged.
@@ -1288,9 +1288,8 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 ## Documentation
 
 ### Key Files
-- `README.md` - User documentation (currently references v5, may be outdated)
+- `README.md` - User documentation (v6 summary first, v5 details below)
 - `.github/copilot-instructions.md` - AI agent instructions (authoritative)
-- `prd.md` - Product Requirements Document for JSON Toolbox
 - `docs/2025-11-26_BRANCHING_FEATURE.md` - Branching feature documentation
 - `docs/2025-10-29_LIBRARY_UPDATES_OCT_2025.md` - Library update history
 
@@ -1299,8 +1298,7 @@ The project uses a special terminal protocol for Copilot:
 
 1. **Progress**: Only respond in `echo "<MSG>"`
 2. **Completion**: Emit `echo "Copilot: <status message>";` ending with `done`, `well`, or `success`
-3. **Post-completion**: Check `./todo.md` for new work
-4. **Strictness**: All outputs must be valid terminal `echo` commands
+3. **Strictness**: All outputs must be valid terminal `echo` commands
 
 ## Diff Engine Architecture (v6) — IMPORTANT
 
@@ -2052,6 +2050,6 @@ Potential improvements (see `docs/2026-11-17_JSON_COMPARE_HANDOVER.md` for the c
 
 ---
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-10
 **Current Version**: v6 (CodeMirror 6) is primary, v5 (CodeMirror 5) is legacy
 **Status**: Active development on `main` branch

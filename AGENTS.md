@@ -1161,9 +1161,8 @@ The **data-integrity corpus blocks**: valid data must survive the repair chain u
 ## Documentation
 
 ### Key Files
-- `README.md` - User documentation (currently references v5, may be outdated)
+- `README.md` - User documentation (v6 summary first, v5 details below)
 - `.github/copilot-instructions.md` - AI agent instructions (authoritative)
-- `prd.md` - Product Requirements Document for JSON Toolbox
 - `docs/2025-11-26_BRANCHING_FEATURE.md` - Branching feature documentation
 - `docs/2025-10-29_LIBRARY_UPDATES_OCT_2025.md` - Library update history
 
@@ -1172,8 +1171,7 @@ The project uses a special terminal protocol for Copilot:
 
 1. **Progress**: Only respond in `echo "<MSG>"`
 2. **Completion**: Emit `echo "Copilot: <status message>";` ending with `done`, `well`, or `success`
-3. **Post-completion**: Check `./todo.md` for new work
-4. **Strictness**: All outputs must be valid terminal `echo` commands
+3. **Strictness**: All outputs must be valid terminal `echo` commands
 
 ## Diff Engine Architecture (v6) — IMPORTANT
 
@@ -1316,7 +1314,7 @@ Understand the split before touching diff/perf code:
   same-docs + same-mode + same-predicate ⇒ skip the whole parse/align/stringify, failures included).
 - **Setting:** `blockDiff` (default **true**, toggle in settings panel). Off → `removeBlockAlignment()`
   strips gaps (only when the result is valid JSON) and CM6's default diff returns.
-- **Fallback:** any parse failure / non-JSON / >`MAX_BYTES` (24 MB) combined → `align()` returns
+- **Fallback:** any parse failure / non-JSON / >`MAX_BYTES` (64,000,000 chars) combined → `align()` returns
   `{ok:false}` → no-op → raw text + CM6 default diff. See memory [[v6-block-diff-alignment]].
 
 ### 12. Nested JSON the way Proxyman shows it — pairing, key order, side-by-side, row diff
@@ -1803,7 +1801,7 @@ re-diffs anything.
 
 ## Future Enhancements
 
-Potential improvements (check `todo.md` for current priorities):
+Potential improvements (see open GitHub issues and `docs/KNOWN_ISSUES.md`):
 - Make Viewport Diff actually limit rendering (not just the count)
 - Memoize diff results by content hash
 - Virtualized rendering for very large files
@@ -1830,6 +1828,6 @@ Potential improvements (check `todo.md` for current priorities):
 
 ---
 
-**Last Updated**: 2026-08-28
+**Last Updated**: 2026-12-10
 **Current Version**: v6 (CodeMirror 6) is primary, v5 (CodeMirror 5) is legacy
 **Status**: Active development on `main` branch
