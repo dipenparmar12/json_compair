@@ -1463,7 +1463,8 @@
         opts = opts || {};
         const pristine = _ignorePristine;
         if (pristine) {
-          return { left: pristine.left, right: pristine.right, truncated: false, source: 'pristine' };
+          return { left: pristine.left, right: pristine.right, size: pristine.left.length + pristine.right.length,
+                   truncated: false, source: 'pristine' };
         }
         const truncated = !!(diffStats && diffStats.truncated);
         if (truncated && opts.require !== false) {
@@ -1472,12 +1473,18 @@
             'Reload the panel (or undo) before exporting, so you do not save a fragment.');
           return null;
         }
+        // left / right are flattened on first read only: Keys needs just the
+        // Text objects and size; flattening 2 × 212 MB cost ~50 ms (#36).
+        const docs = { left: mergeView.a.state.doc, right: mergeView.b.state.doc };
+        const flat = {};
+        const text = (side) => (flat[side] !== undefined ? flat[side] : (flat[side] = docs[side].toString()));
         return {
-          left: mergeView.a.state.doc.toString(),
-          right: mergeView.b.state.doc.toString(),
+          get left() { return text('left'); },
+          get right() { return text('right'); },
           // The immutable CM6 Text objects too: a cheap identity for caching,
           // and slices without flattening a 200 MB string (Keys).
-          docs: { left: mergeView.a.state.doc, right: mergeView.b.state.doc },
+          docs: docs,
+          size: docs.left.length + docs.right.length,
           truncated: truncated,
           source: 'panes'
         };
@@ -10718,7 +10725,7 @@
         if (kcState.result && kcSameKey(kcState.key, key)) return;
         if (_kcRun && kcSameKey(_kcRun.key, key)) return _kcRun.promise;
         kcCancelRun();
-        const size = pair.left.length + pair.right.length;
+        const size = pair.size;
         if (size >= PROGRESS_MIN_BYTES && typeof Worker !== 'undefined') return kcComputeInWorker(pair, key);
 
         const tol = key.tol, exp = key.exp;
@@ -10773,7 +10780,7 @@
       function kcComputeInWorker(pair, key) {
         const worker = new Worker('./utils/key_compare_worker.js?v=' + WORKER_VERSION);
         const job = window.ProcessingUI ? window.ProcessingUI.start({ title: 'Comparing keys', phases: KC_PHASES }) : null;
-        const total = pair.left.length + pair.right.length;
+        const total = pair.size;
         const maxRows = total > KC_HUGE_BYTES ? KC_HUGE_MAX_ROWS : KC_MAX_ROWS;
         const run = { key, worker, job, cancelled: false };
         _kcRun = run;
