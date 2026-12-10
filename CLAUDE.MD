@@ -63,6 +63,7 @@ json_compair/
 │       ├── diff_ignore.js  # Exclude keys/patterns from the diff (window.DiffIgnore) — key-name matcher + line-scan
 │       ├── key_compare.js  # Keys dialog: match / different / one-side-only per key + filters + CSV/JSON export (window.KeyCompare)
 │       ├── key_compare_worker.js # Keys table off the main thread (parse + compare + counts) for pairs ≥ 512 KB
+│       ├── rewrite_worker.js # Format / Minify / Sort keys for a panel > 2 MB, off the main thread (#38); ≤ 256 MB
 │       ├── diff_view.js    # Which change blocks can fold + per-line change coverage for highlight styles (window.DiffView)
 │       ├── json_preview.js # Preview | Response: DevTools-style JSON tree over both panels (window.JSONPreview)
 │       └── diff-worker.js  # Web Worker: off-thread CSV→JSON (streaming, row-capped) + diff_match_patch helpers

@@ -12,7 +12,6 @@ Test data: `node tools/gen_dataset.js --format json --size 105MB --profile chang
 | [#35](https://github.com/dipenparmar12/json_compair/issues/35) | Typing in a 2 × 212 MB raw pair: ~1 s per keystroke | Editing huge unaligned pairs is sluggish | CM6 `findDiff` (halfMatch / indexOf) re-runs per keystroke; capping it loses precise chunks for near-identical files |
 | [#36](https://github.com/dipenparmar12/json_compair/issues/36) | Keys dialog leftovers on very large pairs | Per-record search filters up to 2 M rows synchronously; worker re-parses instead of reusing `_alignHandle.roots` | Each is small next to the 6.4 s → 0.1 s fix in 2ed0bff |
 | [#37](https://github.com/dipenparmar12/json_compair/issues/37) | `@codemirror/merge` held at 6.12.3 | No upstream fixes from 6.13+ | 6.13 breaks panels that scroll separately (scroll lock off) |
-| [#38](https://github.com/dipenparmar12/json_compair/issues/38) | Format / Minify / Sort keys stop at 32 MB, no Cancel | Larger JSON cannot be reformatted in the app | One blocking parse + stringify: 105 MB 5.7 s / 1.5 GB heap, 212 MB 12.7 s / 3.1 GB. Needs a worker with progress and Cancel |
 | [#39](https://github.com/dipenparmar12/json_compair/issues/39) | Word wrap off for panels over 32 MB | Long lines in huge panels are not wrapped | Wrapped panels that tall keep re-measuring on scroll: 2 × 105 MB, 10 jumps 7.3–11.6 s without the limit vs 0.8–1.7 s with it (view 6.44.2) |
 
 ## Also tracked elsewhere

@@ -4477,6 +4477,8 @@
         // replaced and no longer quadratic, but it still gets a phase: work
         // that can take a second must be able to say so.
         { key: 'repair',   label: 'Repairing JSON syntax',             weight: 10 },
+        // Format / Minify / Sort keys on a large panel, in rewrite_worker.js (#38).
+        { key: 'rewrite',  label: 'Rewriting JSON',                    weight: 20 },
         { key: 'parse',    label: 'Loading datasets',                  weight: 12 },
         { key: 'identity', label: 'Detecting record identity',         weight: 8  },
         { key: 'match',    label: 'Matching records',                  weight: 10 },
@@ -7122,10 +7124,103 @@
         return window.parseFlexibleJSON(text);
       }
 
+      // A panel over REWRITE_WORKER_MIN_BYTES is parsed and rewritten in
+      // rewrite_worker.js, with progress and Cancel, then written through
+      // restorePair (aligned before its first render, interruptible). Below it
+      // the synchronous path finishes before a progress panel would show.
+      const REWRITE_WORKER_MIN_BYTES = 2 * 1024 * 1024;
+      const REWRITE_MAX_BYTES = 256 * 1024 * 1024;   // per panel; 212 MB measured, see #38
+
+      function rewritePanes(op, fn, label, onlySide) {
+        const pair = getDocumentPair();
+        if (!pair) return;
+        const big = ['left', 'right'].some((side) => (!onlySide || side === onlySide) &&
+          (pair.docs ? pair.docs[side].length : pair[side].length) > REWRITE_WORKER_MIN_BYTES);
+        if (!big || typeof Worker === 'undefined') { transformPanes(fn, label, onlySide); return; }
+        rewritePanesAsync(op, fn, label, onlySide, pair);
+      }
+
+      async function rewritePanesAsync(op, fn, label, onlySide, pair) {
+        const job = startProcessingJob({ format: 'Formatting JSON', minify: 'Minifying JSON', sort: 'Sorting keys' }[op]);
+        const out = {}, good = [], bad = [];
+        try {
+          for (const side of ['left', 'right']) {
+            const n = pair.docs ? pair.docs[side].length : pair[side].length;
+            const name = side === 'left' ? 'Left' : 'Right';
+            if (!n || (onlySide && side !== onlySide)) continue;
+            let res;
+            if (n > REWRITE_MAX_BYTES) {
+              res = { ok: false, error: `too large (${fmtBytes(n)}); Format, Minify and Sort keys work up to ${fmtBytes(REWRITE_MAX_BYTES)}` };
+            } else if (n > REWRITE_WORKER_MIN_BYTES) {
+              res = await rewriteInWorker(side, pair, op, job);
+              // Not valid JSON: the repair chain runs on the main thread, up to its own limit.
+              if (!res.ok && n <= window.JSONRepairKit.MAX_BYTES) res = null;
+              else if (!res.ok) res = { ok: false, error: `not valid JSON (${res.error}); Fix JSON works up to ${fmtBytes(window.JSONRepairKit.MAX_BYTES)}` };
+            }
+            if (!res) {
+              try { res = fn(pair[side], side); }
+              catch (err) { res = { ok: false, error: err && err.message ? err.message : String(err) }; }
+            }
+            if (res.ok) { out[side] = res.text; good.push(name); }
+            else bad.push(`${name}: ${res.error || 'failed'}`);
+          }
+          if (!good.length) {
+            showNotice('error', `${label} failed — ${bad.join(' · ')}`, { actions: repairActionsFor(bad) });
+            return;
+          }
+          await restorePair(out.left !== undefined ? out.left : pair.left,
+                            out.right !== undefined ? out.right : pair.right, job);
+          if (bad.length) showNotice('warn', `${label}: ${good.join(', ')}. ${bad.join(' · ')}`, { actions: repairActionsFor(bad) });
+          else showNotice('ok', `${label} — ${good.join(' · ')}`, { timeout: 4000 });
+        } catch (err) {
+          if (!isCancellation(err)) throw err;
+          updateDiffStatus();
+          showNotice('info', 'Stopped; the panels are unchanged.', { key: 'rewrite' });
+        } finally {
+          endProcessingJob(job);
+        }
+      }
+
+      // One panel through rewrite_worker.js → {ok, text} | {ok:false, error};
+      // rejects with CancelledError when the job is cancelled (the worker is
+      // terminated: a synchronous parse cannot be messaged).
+      function rewriteInWorker(side, pair, op, job) {
+        return new Promise((resolve, reject) => {
+          const worker = new Worker('./utils/rewrite_worker.js?v=' + WORKER_VERSION);
+          let done = false;
+          const finish = (fn, v) => { if (done) return; done = true; worker.terminate(); fn(v); };
+          if (job) {
+            job.phase('rewrite');
+            job.onCancel(() => finish(reject, new window.ProcessingUI.CancelledError()));
+          }
+          const name = side === 'left' ? 'left' : 'right';
+          worker.onerror = (e) => { e.preventDefault(); finish(reject, new Error(e.message || 'the worker failed')); };
+          worker.onmessage = (e) => {
+            const m = e.data;
+            if (m.type === 'phase') { if (job) job.update(m.key === 'parse' ? 1 : 2, 3, m.key === 'parse' ? `Parsing the ${name} panel` : `Writing the ${name} panel`); }
+            else if (m.type === 'error') finish(resolve, { ok: false, error: m.message });
+            else if (m.type === 'done') finish(resolve, { ok: true, text: m.text });
+          };
+          (async () => {
+            const doc = pair.docs ? pair.docs[side] : null, str = doc ? null : pair[side];
+            const n = doc ? doc.length : str.length;
+            for (let i = 0; i < n && !done; i += KC_PART_CHARS) {
+              const j = Math.min(n, i + KC_PART_CHARS);
+              worker.postMessage({ type: 'part', text: doc ? doc.sliceString(i, j) : str.slice(i, j) });
+              if (job) job.update(0, 3, `Sending the ${name} panel`);
+              await window.ProcessingUI.yieldToUI();
+            }
+            if (done) return;
+            worker.postMessage({ type: 'run', op, indent: indentString(),
+              format: { arrays: SettingsManager.get('arrayFormat'), lineWidth: SettingsManager.get('lineWidth') } });
+          })();
+        });
+      }
+
       // Format each pane independently.
       // `side` ('left' | 'right') formats that panel only.
       function formatJSON(side) {
-        transformPanes((text) => {
+        rewritePanes('format', (text) => {
           const parsed = parseForRewrite(text);
           return { ok: true, text: prettyJSON(parsed) };
         }, 'Formatted', side === 'left' || side === 'right' ? side : null);
@@ -7142,7 +7237,7 @@
       function minifyJSON() {
         const wasBlock = blockDiffEnabled();
         if (wasBlock) setBlockDiff(false);
-        transformPanes((text) => {
+        rewritePanes('minify', (text) => {
           const parsed = parseForRewrite(text);
           return { ok: true, text: JSON.stringify(parsed) };
         }, 'Minified');
@@ -7171,7 +7266,7 @@
 
       // Sort keys A→Z at every level.
       function sortJSON() {
-        transformPanes((text) => {
+        rewritePanes('sort', (text) => {
           const parsed = parseForRewrite(text);
           return { ok: true, text: prettyJSON(window.sortJSONKeys(parsed)) };
         }, 'Sorted keys');
