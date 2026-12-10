@@ -1403,6 +1403,15 @@ Understand the split before touching diff/perf code:
   `_alignedRender` with `_rowAligned` when an edit unbalances the line counts; the next
   re-align restores both. Measured: replacing one pane of an aligned 250 KB pair with the same
   data unaligned was one **16 s** blocked task at the leftover limit; 71 ms now.
+- **Typing does not re-diff a huge chunk on every key (#35).** MergeView re-diffs the chunk an
+  edit falls in, and on a raw pair that can be the whole document (2 × 212 MB: one chunk,
+  2.3–2.5 s blocked per key). While the user types or deletes (`watchTyping` marks the
+  dispatch), `structuralDiff` gives a range over `TYPING_DIFF_MAX` (16 M chars, both sides)
+  one change — what is drawn there already — and `rediffAfterTyping()` re-diffs it once, from
+  the debounced doc-change timer: `forceRediff(view, at)` rewrites one character with itself.
+  Smaller ranges (any edit in a near-identical pair) are still diffed exactly per key. Now
+  0.4–0.8 s per key; the rest is `@codemirror/merge` itself, which rebuilds a line decoration
+  and gutter marker for every line of the chunk, in both panels (see docs/KNOWN_ISSUES.md).
 
 ### 4. In-place reconfigure + forced re-collapse (no more teardown on edit)
 - `canReconfigure()` gates on CM6 merge ≥ 6.7. When true, settings/edits call
