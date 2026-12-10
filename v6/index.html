@@ -11061,8 +11061,42 @@
           const out = [];
           for (let i = 0; i < items.length; i++) if (keep[items[i].status]) out.push(items[i]);
           kcState.view = out;
-        } else kcState.view = items.filter(it => KC.matches(it, kcState.filter, q, isCol));
+        } else if (items.length <= KC_FILTER_SYNC_MAX) {
+          kcState.view = items.filter(it => KC.matches(it, kcState.filter, q, isCol));
+        } else {
+          // Up to 2,000,000 rows with a search: in 12 ms slices, the table
+          // keeping its last view until the pass ends (#36). A newer filter,
+          // search or close supersedes it.
+          kcFilterSliced(items, q, isCol, ++_kcFilterGen);
+          return;
+        }
+        _kcFilterGen++;
+        document.getElementById('kc-scroll').removeAttribute('aria-busy');
         kcState.drawn = null;
+      }
+
+      const KC_FILTER_SYNC_MAX = 100000;
+      let _kcFilterGen = 0;
+      async function kcFilterSliced(items, q, isCol, gen) {
+        const KC = window.KeyCompare, filter = kcState.filter, out = [];
+        const scroll = document.getElementById('kc-scroll');
+        scroll.setAttribute('aria-busy', 'true');
+        try {
+          for (let i = 0; i < items.length;) {
+            const end = performance.now() + 12;
+            while (i < items.length && performance.now() < end) {
+              for (const stop = Math.min(items.length, i + 256); i < stop; i++)
+                if (KC.matches(items[i], filter, q, isCol)) out.push(items[i]);
+            }
+            await window.ProcessingUI.yieldToUI();
+            if (gen !== _kcFilterGen) return;
+          }
+          kcState.view = out;
+          kcState.drawn = null;
+          renderKeyCompare();
+        } finally {
+          if (gen === _kcFilterGen) scroll.removeAttribute('aria-busy');
+        }
       }
 
       function renderKeyCompare() {
@@ -11225,6 +11259,7 @@
       function closeKeyCompare() {
         document.getElementById('kc-modal').style.display = 'none';
         kcCancelRun();
+        _kcFilterGen++;
         Object.assign(kcState, { result: null, cols: null, counts: null, key: null,
           view: [], drawn: null, records: null, error: null });
         const host = document.getElementById('kc-rows');
