@@ -997,6 +997,9 @@
         bracketMatching,
         foldKeymap,
         syntaxTree,
+        foldEffect,
+        foldInside,
+        unfoldAll,
       } from "@codemirror/language";
       import {
         history,
@@ -1006,6 +1009,9 @@
       import {
         highlightSelectionMatches,
         searchKeymap,
+        openSearchPanel,
+        findNext,
+        findPrevious,
       } from "@codemirror/search";
       import {
         closeBrackets,
@@ -1704,6 +1710,101 @@
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') { closeMenus(null); closeKeyCompare(); }
         });
+        document.addEventListener('keydown', onAppShortcut, true);
+      }
+
+      /* ---- App shortcuts (#14, docs/2026-11-17_KEYBOARD_SHORTCUTS.md) --------
+         One O(1) dispatch. Inside an editor CM6's own searchKeymap already
+         handles Ctrl+F / F3, so those only act here when no editor has focus.
+         Ctrl+S = Export / Share (the ZIP snapshot when branches exist, #13). */
+      const FOLD_DEPTH_MAX_BYTES = 8 * 1024 * 1024;   // a tree walk per panel; Preview levels go further
+      let _lastEditorSide = 'left';
+
+      function focusedEditorSide() {
+        if (mergeView.a.hasFocus) return (_lastEditorSide = 'left');
+        if (mergeView.b.hasFocus) return (_lastEditorSide = 'right');
+        return null;
+      }
+
+      // Fold every JSON object / array at nesting depth `depth` (the root is 0),
+      // so `depth` levels stay open, like Preview's Level N. Only the part of the
+      // document already parsed is walked.
+      function foldToDepth(view, depth) {
+        unfoldAll(view);
+        const effects = [];
+        let d = -1;
+        syntaxTree(view.state).iterate({
+          enter: (node) => {
+            if (node.name !== 'Object' && node.name !== 'Array') return;
+            d++;
+            if (d === depth) {
+              const r = foldInside(node.node);
+              if (r && r.to > r.from) effects.push(foldEffect.of(r));
+              d--;
+              return false;
+            }
+          },
+          leave: (node) => { if (node.name === 'Object' || node.name === 'Array') d--; }
+        });
+        if (effects.length) view.dispatch({ effects });
+      }
+
+      function onAppShortcut(e) {
+        const mod = e.ctrlKey || e.metaKey;
+        const inEditor = focusedEditorSide();
+        const preview = anyPreviewShown();
+        const previewSide = previewShown('left') ? 'left' : 'right';
+
+        if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          document.getElementById('btn-share').click();
+          return;
+        }
+        if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !inEditor) {
+          if (preview) { e.preventDefault(); const i = document.getElementById('preview-search'); i.focus(); i.select(); }
+          else if (!e.target.closest('input, textarea, select')) {
+            e.preventDefault();
+            openSearchPanel(_lastEditorSide === 'right' ? mergeView.b : mergeView.a);
+          }
+          return;
+        }
+        if (e.key === 'F3' && !inEditor && !e.target.closest('#preview-search')) {
+          e.preventDefault();
+          if (preview) previewCtl.findNext(e.shiftKey ? -1 : 1);
+          else (e.shiftKey ? findPrevious : findNext)(_lastEditorSide === 'right' ? mergeView.b : mergeView.a);
+          return;
+        }
+        // Ctrl+Shift+1…9 fold to depth N, Ctrl+Shift+0 expand all. e.code, because
+        // with Shift held e.key is '!' … ')' and depends on the keyboard layout.
+        const digit = mod && e.shiftKey && !e.altKey && /^Digit[0-9]$/.test(e.code) ? +e.code.slice(5) : -1;
+        if (digit >= 0) {
+          e.preventDefault();
+          if (preview) { previewCtl.setLevel(digit === 0 ? Infinity : digit); return; }
+          for (const view of [mergeView.a, mergeView.b]) {
+            if (digit === 0) { unfoldAll(view); continue; }
+            if (view.state.doc.length > FOLD_DEPTH_MAX_BYTES) {
+              showNotice('info', `Fold to depth works on panels up to ${fmtBytes(FOLD_DEPTH_MAX_BYTES)}. Use Preview → Level for larger ones.`, { key: 'fold-depth' });
+              continue;
+            }
+            foldToDepth(view, digit);
+          }
+          return;
+        }
+        if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyP') {
+          e.preventDefault();
+          let path = null;
+          if (preview && !inEditor) {
+            const n = previewCtl.selected(previewSide);
+            if (n) path = window.JSONPreview.pathOf(n, previewSide === 'left' ? 'l' : 'r');
+          } else {
+            const view = _lastEditorSide === 'right' ? mergeView.b : mergeView.a;
+            const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+            const ctx = resolveLineContext(_lastEditorSide, line);
+            path = ctx && ctx.path;
+          }
+          if (path) copyFromMenu(path, 'path');
+          else showNotice('info', 'No JSON path on this line.', { key: 'ctx-copy', timeout: 2400 });
+        }
       }
 
       // Wire up the ignore dropdown: open/close, add/remove, and the style toggle.

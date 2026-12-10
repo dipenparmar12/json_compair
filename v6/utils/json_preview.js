@@ -1448,6 +1448,8 @@
         }
       },
       isShown: function (sideName) { return C.shown[sideName === 'left' ? 'l' : 'r']; },
+      /** The selected row of a panel, or null. */
+      selected: function (sideName) { return C.sel[sideName === 'left' ? 'l' : 'r'] || null; },
       /** Jump to the next / previous difference. False when there is none. */
       next: function (dir) {
         if (!C.model) return false;

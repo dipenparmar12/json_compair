@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Status: **Existing** keys work today. **Planned** keys are part of the current scope and are not yet built.
+Status: all keys below work (planned ones built for #14, 2026-12-10). Code: `onAppShortcut` in `v6/index.html`.
 
 ## Existing
 
@@ -11,16 +11,16 @@ Status: **Existing** keys work today. **Planned** keys are part of the current s
 | Ctrl + Z | Undo (per panel) |
 | Esc | Close menus, dialogs, the lint popover |
 
-## Planned
+## Added (#14)
 
 | Key | Action | Notes |
 |---|---|---|
-| Ctrl + S | Export the current comparison as a file | Replaces the browser's "Save page" (§1) |
-| Ctrl + F | Focus the search box (both panels) | Overrides the browser's find when the app is focused |
+| Ctrl + S | Export / Share (link, or the ZIP snapshot when branches exist) | Same as More ▾ → Export / Share; #13 still open |
+| Ctrl + F | Preview: its search box. Response: the last-used panel's search | Inside an editor CM6 opens its own search |
 | F3 / Shift + F3 | Next / previous search match | Browser "find next" is replaced in the app |
-| Ctrl + Shift + 1 … 9 | Fold to depth N in both panels | Depth 1 to 9 |
+| Ctrl + Shift + 1 … 9 | Fold to depth N in both panels (Preview: Level N) | Editors up to 8 MB; only the parsed part of a panel |
 | Ctrl + Shift + 0 | Expand all in both panels | |
-| Alt + P | Copy the JSON path of the caret's line | Same as the right-click menu |
+| Alt + P | Copy the JSON path of the caret's line (Preview: the selected row) | Same as the right-click menu |
 | Esc (in search) | Clear the search | |
 
 ## Choosing keys
