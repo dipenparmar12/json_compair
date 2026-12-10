@@ -115,7 +115,8 @@ were re-measured (2 × 105 MB and 2 × 212 MB, headless Edge): `WRAP_MAX_CHARS`
 (word wrap off for a panel over 32 MiB — wrapped, view 6.44.2 still restarts its
 measure loop while scrolling) and `guardSpacers` (no MergeView spacer pass while a
 panel is over 6 M px — without it, the second paste of a raw 2 × 212 MB pair takes
-3× as long and wheel scrolling stalls). The spacer division by zero it was written
+3× as long and wheel scrolling stalls; a panel that crosses the limit drops the
+spacers it had, once, so both panels keep one height — #34). The spacer division by zero it was written
 for is fixed upstream (6.43.15). The numbers are in the comments above each.
 
 Loaded separately via `<script>` (cdnjs), exposed as globals:

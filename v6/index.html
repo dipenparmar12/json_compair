@@ -2728,18 +2728,43 @@
       // 3.0 s (2.1 s, max 1.3 s with it); 12 wheel steps up to 6.1 s (0.6 s);
       // and "Measure loop restarted" (none). So no spacer pass while a panel
       // is that tall. Above it the panels hold raw text (aligned
-      // renders are windowed), where there are no rows to line up. A panel
-      // that grows past the limit keeps the spacer it had: pasted left first,
-      // the right panel of a 2 × 105 MB pair stays 7.0 M px tall against
-      // 4.3 M px for the same amount of text on the left.
+      // renders are windowed), where there are no rows to line up.
+      // A panel that grows past the limit must not keep the spacer it had
+      // (#34): pasted left first, the empty right panel got a 4.3 M px spacer,
+      // and after the right paste it stayed — the same text 7.0 M px tall on
+      // the right against 4.3 M px on the left, so the panels drifted apart
+      // while scrolling. So when the guard turns on, both panels drop their
+      // spacers, once: while it stays on nothing can add one back. (Correcting
+      // the spacer instead does not work: above ~7 M px contentHeight is
+      // scaled, not the text's height.)
       // (View 6.34 also divided by zero when one block filled the cap, which
       // broke the padded panel; fixed in 6.43.15.)
       const SPACER_MAX_PX = 6000000;
+      // @codemirror/merge does not export the effect that sets its spacers. Its
+      // measure() dispatches nothing else, so the first spacer write it makes
+      // gives us the effect type — before that no spacer exists to drop.
+      let _spacerEffect = null;
       function guardSpacers(mv) {
         const measure = mv.measure;
+        let cleared = false;   // spacers dropped since the guard turned on
         mv.measure = function () {
-          if (Math.max(this.a.contentHeight, this.b.contentHeight) > SPACER_MAX_PX) return;
-          measure.call(this);
+          if (Math.max(this.a.contentHeight, this.b.contentHeight) <= SPACER_MAX_PX) {
+            cleared = false;
+            if (_spacerEffect) { measure.call(this); return; }
+            const views = [this.a, this.b], own = views.map((v) => v.dispatch);
+            views.forEach((v, i) => {
+              v.dispatch = (spec, ...rest) => {
+                const e = spec && spec.effects, first = Array.isArray(e) ? e[0] : e;
+                if (first && first.type && !_spacerEffect) _spacerEffect = first.type;
+                return own[i](spec, ...rest);
+              };
+            });
+            try { measure.call(this); } finally { views.forEach((v, i) => { v.dispatch = own[i]; }); }
+            return;
+          }
+          if (cleared || !_spacerEffect) return;
+          cleared = true;
+          for (const v of [this.a, this.b]) v.dispatch({ effects: _spacerEffect.of(Decoration.none) });
         };
       }
 
