@@ -16,5 +16,5 @@ Test data: `node tools/gen_dataset.js --format json --size 105MB --profile chang
 
 ## Also tracked elsewhere
 
-- CLAUDE.md → Ingest, Repair & Linting §11 (repair off the main thread, `ignoreWhitespace` setting).
+- CLAUDE.md → Ingest, Repair & Linting §11 (repair on paste stays on the main thread; whitespace rule needs Block Diff).
 - CLAUDE.md → Known Limitations.

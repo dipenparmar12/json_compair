@@ -10,7 +10,7 @@
  *   \x00 missing (NA)   \x01 text   \x02 number   \x03 boolean   \x04 date
  *   \x05<n> custom group n
  *
- * Rules apply in this order: trim -> custom groups -> NA -> booleans ->
+ * Rules apply in this order: trim / whitespace -> custom groups -> NA -> booleans ->
  * numbers -> dates -> ignore case. Display only: nothing here rewrites a value.
  * json_align uses canon() through eqKind (kind 3); index.html uses
  * rowsEquivalent() so the row diff leaves such rows unmarked.
@@ -26,7 +26,7 @@
     { name: 'Boolean false', values: ['false', 'False', 'no', '0'], on: false }
   ];
   var DEFAULTS = {
-    enabled: false, trim: false, ignoreCase: false, na: false, naValues: DEFAULT_NA,
+    enabled: false, trim: false, whitespace: false, ignoreCase: false, na: false, naValues: DEFAULT_NA,
     booleans: false, numeric: false, dates: false, groups: DEFAULT_GROUPS
   };
 
@@ -89,7 +89,7 @@
   function display(v) { return typeof v === 'string' ? v : v === null ? 'null' : String(v); }
 
   /**
-   * @param {object} cfg - { enabled, trim, ignoreCase, na, naValues[], booleans,
+   * @param {object} cfg - { enabled, trim, whitespace, ignoreCase, na, naValues[], booleans,
    *                         numeric, dates, groups:[{name, values[], on}] }
    * @returns {function|null} value -> canonical string; null when no rule is on
    */
@@ -97,11 +97,16 @@
     cfg = cfg || {};
     if (!cfg.enabled) return null;
     var fold = function (s) { return cfg.ignoreCase ? s.toLowerCase() : s; };
+    // whitespace (#20): runs of spaces, tabs and newlines inside text count as
+    // one space, and surrounding ones not at all. Display only, like the rest.
+    var space = function (s) {
+      return cfg.whitespace ? s.replace(/\s+/g, ' ').trim() : cfg.trim ? s.trim() : s;
+    };
     var groups = Object.create(null), anyGroup = false;
     (cfg.groups || []).forEach(function (g, i) {
       if (!g || !g.on) return;
       (g.values || []).forEach(function (t) {
-        t = fold(cfg.trim ? token(t).trim() : token(t));
+        t = fold(space(token(t)));
         if (!(t in groups)) { groups[t] = '\x05' + i; anyGroup = true; }
       });
     });
@@ -111,14 +116,14 @@
       na[''] = 1;
       (cfg.naValues || DEFAULT_NA).forEach(function (t) { na[token(t)] = 1; });
     }
-    if (!anyGroup && !na && !cfg.trim && !cfg.ignoreCase && !cfg.booleans &&
+    if (!anyGroup && !na && !cfg.trim && !cfg.whitespace && !cfg.ignoreCase && !cfg.booleans &&
         !cfg.numeric && !cfg.dates) return null;
 
     var memo = new Map();
     function canonOf(v) {
       var isStr = typeof v === 'string';
       var s = display(v);
-      if (cfg.trim && isStr) s = s.trim();
+      if (isStr) s = space(s);
       if (anyGroup) { var g = groups[fold(s)]; if (g) return g; }
       if (na && (v === null || (isStr && na[s]))) return '\x00';
       if (typeof v === 'boolean') return '\x03' + v;

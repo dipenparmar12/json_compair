@@ -852,10 +852,10 @@ class of bug in §1, and any change to `normalize()` must keep it green.
 
 - **Repair on paste stays on the main thread** (≤ `FORMAT_MAX_BYTES`, 4 MB, ~0.2 s). Fix JSON
   on a panel over 2 MB runs in `rewrite_worker.js` (#19), with progress and Cancel.
-- **`ignoreWhitespace` as a comparison setting** (normalize whitespace for the diff only,
-  keeping real bytes for export). Needs `applyTransformResult` to take separate
-  pane-text and pristine-text arguments. The Clean ▾ menu covers the same ground today as
-  an explicit, undoable edit.
+- **Whitespace for the diff only** is the *Ignore whitespace inside text* rule of Equivalent
+  values (§15, #20): string values compare with whitespace runs as one space, the panes and
+  export keep the real bytes. Needs Block Diff; whitespace in non-JSON text is not covered —
+  the Clean ▾ menu does that as an explicit, undoable edit.
 
 ## Development Workflow
 
@@ -1629,7 +1629,7 @@ re-diffs anything.
 
 ### 15. Equivalent values — `value_equiv.js` (Ignore ▾ → *Equivalent values*, default off)
 - **Why:** two pipelines write the same missing/boolean/number differently (`"NaN"` vs `null`, `"100"` vs `100`); every such field was a difference.
-- **What:** a master switch, custom groups (name + comma-separated values, `""` = empty string; default "Missing values" = NaN, null, None, N/A, NA) and six rules: trim, ignore case, missing values (NA words list), numbers as text (exact decimals), yes/no words, dates (ISO incl. zones, MM/DD/YYYY). Ported from `make_canonicalizer` in `C:\xh\scripts\utils\csv_diff.py`: every canonical form is type-tagged, so `"100"` ≠ `100` unless *numbers* is on.
+- **What:** a master switch, custom groups (name + comma-separated values, `""` = empty string; default "Missing values" = NaN, null, None, N/A, NA) and seven rules: trim, whitespace inside text (#20), ignore case, missing values (NA words list), numbers as text (exact decimals), yes/no words, dates (ISO incl. zones, MM/DD/YYYY). Ported from `make_canonicalizer` in `C:\xh\scripts\utils\csv_diff.py`: every canonical form is type-tagged, so `"100"` ≠ `100` unless *numbers* is on.
 - **How:** `ValueEquiv.make(cfg)` → `canon(value)`. json_align takes it as `opts.equiv` (`cmpOf` packs `{tol, canon}` into the `tol` every matcher already passes); `eqKind` returns **kind 3** for primitives equal only by canon. Unlike tolerance (kind 2) nothing is normalized: `alignValue` renders each side's own value, so `_ignorePristine` is not involved. `rowAlignedDiff` skips a differing row pair when `ValueEquiv.rowsEquivalent()` says they hold the same key and an equivalent value. Keys table: `KeyCompare.compare({equiv})` → note `equivalent`.
 - **UI:** Ignore ▾ holds only a summary row — switch, one line naming what is on ("On: Missing values · Dates"), **Edit rules…**. The editor is `#equiv-modal` (reuses the `repair-modal` shell): header switch; a banner when it is off, when Block Diff is off (with a Turn on button) or when nothing is ticked; groups as one-row cards (tick, name, values as chips — Enter/comma adds, Backspace removes, a pasted list splits; "empty text" chip for `""`); rules as toggle cards with an example each (`"100.00" = 100`), the missing-words chips shown only when that rule is on; **Try it** — two values, Equal / Different and why ("Both are in the group …", "Left is read as text, right as number"). Edits apply after 250 ms (`scheduleEquivApply`); delete group and Reset to defaults offer Undo. Code: `initializeEquivPanel`, `chipEditor`, `renderEquivGroups/Rules`, `updateEquivTry`; CSS "EQUIVALENT VALUES".
 - **Where:** `equivActive()` is null unless Block Diff is on — the row skip needs row-aligned output. Changing a rule calls `applyValueEquiv()` → re-align + `forceRediff()` (pane text does not change, so CM6 would keep old chunks). The Ignore badge shows `≈` while rules are on.

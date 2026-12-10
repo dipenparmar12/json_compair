@@ -1892,6 +1892,8 @@
       // re-runs the comparison once typing settles.
       const EQUIV_RULES = [
         { key: 'trim', title: 'Ignore surrounding spaces', ex: ['" active "', '"active"'] },
+        { key: 'whitespace', title: 'Ignore whitespace inside text', ex: ['"New\\nYork"', '"New York"'],
+          note: 'Runs of spaces, tabs and line breaks count as one space; surrounding ones are ignored too.' },
         { key: 'ignoreCase', title: 'Ignore text case', ex: ['"Active"', '"active"'] },
         { key: 'na', title: 'Missing values', ex: ['""', 'null'],
           note: 'null, empty text and these words all mean "missing":', words: true },

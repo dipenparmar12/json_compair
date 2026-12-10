@@ -78,6 +78,11 @@ const eq = (c, a, b) => c && c(a) === c(b);
 {
   check('SAFETY', 'master switch off → no rules', E.make(Object.assign({}, E.DEFAULTS)) === null);
   check('SAFETY', 'on but nothing selected → no rules', rules({}) === null);
+  const ws = rules({ whitespace: true });
+  check('RULES', 'whitespace: "New  York" ~ "New York"', eq(ws, 'New  York', 'New York'));
+  check('RULES', 'whitespace: tabs / newlines / surrounding ~ one space', eq(ws, ' a\t\n b ', 'a b'));
+  check('RULES', 'whitespace: "ab" stays different from "a b"', !eq(ws, 'ab', 'a b'));
+  check('RULES', 'whitespace off: "a  b" differs from "a b"', !eq(rules({ trim: true }), 'a  b', 'a b'));
   const c = rules({ trim: true });
   check('SAFETY', '"100" vs 100 differ without numeric', !eq(c, '100', 100));
   check('SAFETY', '"true" vs true differ without booleans', !eq(c, 'true', true));
