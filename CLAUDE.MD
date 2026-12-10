@@ -850,9 +850,8 @@ class of bug in §1, and any change to `normalize()` must keep it green.
 
 ### 11. Known deferred
 
-- **Repair off the main thread.** `diff-worker.js` has no `repairJson` action. The
-  original justification was the 139 s freeze; at ~160 ms per 1.7 MB that is gone, and the
-  repair now has its own progress phase. Worth doing if very large documents become common.
+- **Repair on paste stays on the main thread** (≤ `FORMAT_MAX_BYTES`, 4 MB, ~0.2 s). Fix JSON
+  on a panel over 2 MB runs in `rewrite_worker.js` (#19), with progress and Cancel.
 - **`ignoreWhitespace` as a comparison setting** (normalize whitespace for the diff only,
   keeping real bytes for export). Needs `applyTransformResult` to take separate
   pane-text and pristine-text arguments. The Clean ▾ menu covers the same ground today as
@@ -2019,8 +2018,9 @@ re-diffs anything.
 2. **URL sharing** limited to ~2000 chars (falls back to ZIP)
 3. **CodeMirror 6 themes** loaded from CDN (requires internet)
 4. **Mobile experience** - Works but optimized for desktop
-5. **Repair runs on the main thread** — ~160 ms per 1.7 MB and no longer quadratic, but
-   `diff-worker.js` still has no `repairJson` action (Ingest §11)
+5. **Repair on paste runs on the main thread** (≤ 4 MB); Fix JSON over 2 MB runs in
+   `rewrite_worker.js`. Input that needs repair stage 2 (`jsonrepair`, e.g. trailing commas)
+   is slow: 4.3 s for 650 KB (Ingest §11)
 
 ## Future Enhancements
 
