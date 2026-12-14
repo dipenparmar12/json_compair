@@ -136,6 +136,8 @@
         <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
         <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
         <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+        <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
       </defs>
     </svg>
     <div id="container">
@@ -755,6 +757,10 @@
           <button type="button" class="pane-chip-title" id="pane-chip-left-title" data-side="left">Left</button>
           <span class="pane-chip-text" id="pane-chip-left-text">Empty</span>
           <span class="pane-chip-actions" id="pane-chip-left-actions"></span>
+          <span class="pane-history" id="pane-history-left" data-side="left" hidden>
+            <button type="button" data-history="undo" tabindex="-1" title="Undo (Ctrl+Z)" aria-label="Undo left panel" disabled><svg class="i"><use href="#i-undo"/></svg></button>
+            <button type="button" data-history="redo" tabindex="-1" title="Redo (Ctrl+Y)" aria-label="Redo left panel" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+          </span>
           <span class="pv-switch" role="group" aria-label="Left panel view" data-side="left">
             <button type="button" data-view="preview" aria-pressed="false" title="Tree view, like the browser's DevTools Preview">Preview</button>
             <button type="button" data-view="response" aria-pressed="true" title="The JSON text, editable">Response</button>
@@ -765,6 +771,10 @@
           <button type="button" class="pane-chip-title" id="pane-chip-right-title" data-side="right">Right</button>
           <span class="pane-chip-text" id="pane-chip-right-text">Empty</span>
           <span class="pane-chip-actions" id="pane-chip-right-actions"></span>
+          <span class="pane-history" id="pane-history-right" data-side="right" hidden>
+            <button type="button" data-history="undo" tabindex="-1" title="Undo (Ctrl+Z)" aria-label="Undo right panel" disabled><svg class="i"><use href="#i-undo"/></svg></button>
+            <button type="button" data-history="redo" tabindex="-1" title="Redo (Ctrl+Y)" aria-label="Redo right panel" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+          </span>
           <span class="pv-switch" role="group" aria-label="Right panel view" data-side="right">
             <button type="button" data-view="preview" aria-pressed="false" title="Tree view, like the browser's DevTools Preview">Preview</button>
             <button type="button" data-view="response" aria-pressed="true" title="The JSON text, editable">Response</button>
@@ -1018,6 +1028,10 @@
       } from "@codemirror/language";
       import {
         history,
+        undo,
+        redo,
+        undoDepth,
+        redoDepth,
         defaultKeymap,
         historyKeymap,
       } from "@codemirror/commands";
@@ -1239,6 +1253,7 @@
           // Fix button anywhere. The chip is the primary repair affordance;
           // it has to track the document.
           scheduleChipUpdate(400);
+          if (mergeView) updatePaneHistory(update.view === mergeView.a ? 'left' : 'right');
         }
       });
 
@@ -3455,6 +3470,7 @@
         initLintGutterUX();
         initializeMenuKeys();
         initPanelTitles();
+        initPaneHistory();
         updateIgnoreStyleClass();
         initPreview();
 
@@ -4666,9 +4682,12 @@
 
       // Replace one pane's content only if it actually changes (avoids needless
       // dispatches / autosave churn / cursor jumps). _blockAligning guards reentry.
+      let _noHistory = false;
       function setPaneIfChanged(view, text) {
         if (view.state.doc.toString() === text) return;
-        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+        const spec = { changes: { from: 0, to: view.state.doc.length, insert: text } };
+        if (_noHistory) spec.annotations = Transaction.addToHistory.of(false);
+        view.dispatch(spec);
       }
 
       // Re-run CM6's diff against the CURRENT diffConfig without changing the text.
@@ -5241,6 +5260,8 @@
         setupPasteHandlers();
         
         updateDiffStatus();
+        updatePaneHistory('left');
+        updatePaneHistory('right');
       }
 
       // Placeholder functions (now handled by CodeMirror's built-in placeholder extension)
@@ -5352,8 +5373,6 @@
             try {
               await window.BranchManager.saveBranch(branchId, '', { source: 'clear' });
               setBaseline(side, branchId, '');
-              branchModified[side] = false;
-              updateBranchModifiedIndicator(side);
             } catch (err) {
               console.warn('Failed to save cleared branch:', err);
             }
@@ -5404,7 +5423,7 @@
       }
       
       // =====================================================================
-      // Branches: panel titles, tabs and per-branch save state
+      // Branches: panel titles, tabs and auto-save
       //
       // A panel shows one branch at a time. Two names are involved and they
       // are deliberately different things:
@@ -5414,10 +5433,9 @@
       //     editor (click it). It is stored per branch, so switching tabs
       //     switches titles too, and until one is set the branch name stands in.
       //
-      // Saving stays explicit: a branch holds what was last saved to it, the
-      // panel holds what you are working on, and switching away saves the panel
-      // into the branch it is leaving. So only a panel's ACTIVE branch can have
-      // unsaved changes; every other tab is saved by construction.
+      // Changes auto-save to the active branch (debounced via saveContent(),
+      // and flushed immediately on branch switch). Undo/Redo is always
+      // available via Ctrl+Z / Ctrl+Y and the panel header icons.
       // =====================================================================
 
       // Active branch per side. Resolved against the real branch list in
@@ -5427,15 +5445,10 @@
         right: SettingsManager.get('rightBranch') || 'main-right'
       };
 
-      // The active branch's content differs from what was last saved to it.
-      let branchModified = { left: false, right: false };
-      // An IndexedDB write for this panel's branch is in flight.
-      const branchSaving = { left: false, right: false };
       // A switch is in flight; a second click must not interleave with it.
       const branchBusy = { left: false, right: false };
-      // What each active branch last saved. Answers "unsaved?" without reading
-      // the whole branch back out of IndexedDB on every debounced edit, which is
-      // what BranchManager.isModified() did.
+      // What each active branch last saved. Avoids redundant IndexedDB writes
+      // when alignment/re-indenting rewrites the pane without changing values.
       const branchBaseline = { left: null, right: null };
 
       const BRANCH_NAME_MAX = 60;
@@ -5449,12 +5462,6 @@
       const ICON_BRANCH_LIST = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 4h7.5M6 8h7.5M6 12h7.5"/><circle cx="2.8" cy="4" r=".6" fill="currentColor"/><circle cx="2.8" cy="8" r=".6" fill="currentColor"/><circle cx="2.8" cy="12" r=".6" fill="currentColor"/></svg>';
       const ICON_ADD = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>';
       const ICON_CLOSE = '<svg viewBox="0 0 10 10" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>';
-
-      const SAVE_STATE_LABEL = {
-        saved: 'Saved',
-        unsaved: 'Unsaved changes — click to save',
-        saving: 'Saving…'
-      };
 
       function sideName(side) { return side === 'left' ? 'Left' : 'Right'; }
       function mainBranchOf(side) { return side === 'left' ? 'main-left' : 'main-right'; }
@@ -5529,52 +5536,16 @@
         }
       }
 
-      function paneMatchesBaseline(side) {
+      function paneMatchesBaseline(side, curText) {
         const base = branchBaseline[side];
-        // Not known yet: say nothing rather than flash a false "unsaved".
+        // Not known yet: avoid writing until baseline is loaded.
         if (!base || base.id !== activeBranches[side]) return true;
-        const cur = currentDocumentText(side);
+        const cur = curText !== undefined ? curText : currentDocumentText(side);
         if (cur === base.text) return true;
         if (!cur.trim() && !base.text.trim()) return true;
         if (base.canon === undefined) base.canon = canonicalText(base.text);
         if (base.canon == null) return false;
         return canonicalText(cur) === base.canon;
-      }
-
-      // Called from saveContent() after every debounced change.
-      function checkBranchModified(side) {
-        const next = !paneMatchesBaseline(side);
-        if (next !== branchModified[side]) {
-          branchModified[side] = next;
-          updateBranchModifiedIndicator(side);
-        }
-      }
-
-      function branchSaveState(side, id) {
-        if (id !== activeBranches[side]) return 'saved';
-        if (branchSaving[side]) return 'saving';
-        return branchModified[side] ? 'unsaved' : 'saved';
-      }
-
-      function paintSaveState(el, state) {
-        el.dataset.state = state;
-        el.title = SAVE_STATE_LABEL[state];
-        el.setAttribute('aria-label', SAVE_STATE_LABEL[state]);
-      }
-
-      // Repaint the save state in place — cheap, and never rebuilds the tabs, so
-      // it cannot tear down a rename box the user is typing in.
-      function updateBranchModifiedIndicator(side) {
-        const footer = document.getElementById(`pane-footer-${side}`);
-        if (!footer) return;
-        const state = branchSaveState(side, activeBranches[side]);
-        footer.querySelectorAll('.branch-tab[aria-selected="true"] .branch-tab-status, .branch-selector-btn .branch-tab-status')
-          .forEach((el) => paintSaveState(el, state));
-        const saveBtn = footer.querySelector('.branch-save-btn');
-        if (saveBtn) {
-          saveBtn.hidden = state === 'saved';
-          saveBtn.disabled = state === 'saving';
-        }
       }
 
       // A branch stores the panel's DOCUMENT minus alignment gap lines. Those
@@ -5583,37 +5554,25 @@
       // neighbour. Dropping whitespace-only lines from valid JSON cannot change
       // its value — a string literal cannot contain a raw newline.
       function branchContentFrom(text) {
-        if (!text || !window.JSONAlign || !looksLikeJSONStart(text)) return text;
+        if (!text || text.length > BRANCH_COMPARE_MAX_BYTES || !window.JSONAlign || !looksLikeJSONStart(text)) return text;
         try { JSON.parse(text); } catch (e) { return text; }
         return window.JSONAlign.stripGaps(text);
       }
 
       async function persistBranch(side, id, text, source) {
         const content = branchContentFrom(text);
-        branchSaving[side] = true;
-        updateBranchModifiedIndicator(side);
-        try {
-          await window.BranchManager.saveBranch(id, content, { source });
-          if (activeBranches[side] === id) setBaseline(side, id, content);
-        } finally {
-          branchSaving[side] = false;
-          // Re-check rather than assume "saved": typing during the write means
-          // the panel has already moved past what was stored.
-          if (activeBranches[side] === id) branchModified[side] = !paneMatchesBaseline(side);
-          updateBranchModifiedIndicator(side);
-        }
+        await window.BranchManager.saveBranch(id, content, { source });
+        if (activeBranches[side] === id) setBaseline(side, id, content);
       }
 
-      async function saveCurrentToBranch(side) {
+      // Called from saveContent() after every debounced change.
+      function autoSaveBranch(side, text) {
+        if (!window.BranchManager || branchBusy[side]) return;
         const id = activeBranches[side];
-        const text = getPaneDocument(side);   // null (with a notice) for a fragment
-        if (text == null) return;
-        try {
-          await persistBranch(side, id, text, 'manual-save');
-          updateStatus(`Saved “${branchName(id)}”`);
-        } catch (err) {
-          showNotice('error', 'Could not save the branch: ' + (err && err.message ? err.message : err), { side });
-        }
+        if (!id || paneMatchesBaseline(side, text)) return;
+        persistBranch(side, id, text, 'auto-save').catch((err) => {
+          console.warn('Branch auto-save failed:', err);
+        });
       }
 
       // ---- Switch / create / rename / delete ------------------------------
@@ -5642,8 +5601,7 @@
             // Only when it changed: re-saving untouched content would replace
             // the stored text with its aligned, re-indented rendering. Empty
             // content is never saved over a branch on the way out (as before).
-            branchModified[side] = !paneMatchesBaseline(side);
-            if (branchModified[side] && current.trim()) {
+            if (!paneMatchesBaseline(side, current) && current.trim()) {
               await persistBranch(side, leaving, current, 'auto-save');
             }
           }
@@ -5658,7 +5616,6 @@
 
           setActiveBranch(side, newBranchId);
           setBaseline(side, newBranchId, content);
-          branchModified[side] = false;
           commitPair(side === 'left' ? content : pair.left,
                      side === 'left' ? pair.right : content);
           updateBranchSelectors();
@@ -5766,13 +5723,10 @@
 
       async function requestDeleteBranch(side, branchId, anchor, confirmTrigger = null) {
         if (isMainBranch(branchId)) return;
-        const dirty = activeBranches[side] === branchId && branchModified[side];
         const repeatHint = confirmTrigger ? ' Click Delete or × again to confirm.' : '';
         const ok = await confirmPopover(anchor, {
           title: `Delete “${branchName(branchId)}”?`,
-          message: (dirty
-            ? 'The branch and the unsaved changes in this panel will be removed.'
-            : 'The branch and its saved content will be removed.') + repeatHint,
+          message: 'The branch and its content will be removed.' + repeatHint,
           confirmLabel: 'Delete',
           danger: true,
           confirmTrigger
@@ -5787,9 +5741,9 @@
         const name = branchName(branchId);
         const panel = meta.panel || side;
         const wasActive = activeBranches[panel] === branchId;
-        // Undo brings back what the panel showed, unsaved edits included.
+        // Undo brings back what the panel showed, even if debounce has not flushed yet.
         let content = saved ? (saved.content || '') : '';
-        if (wasActive && branchModified[panel]) {
+        if (wasActive) {
           const cur = getPaneDocument(panel);
           if (cur != null) content = cur;
         }
@@ -5888,8 +5842,6 @@
         }
         await Promise.all([loadBaseline('left'), loadBaseline('right')]);
         updateBranchSelectors();
-        checkBranchModified('left');
-        checkBranchModified('right');
       }
 
       // ---- Inline rename --------------------------------------------------
@@ -6112,7 +6064,6 @@
       function renderBranchUI(side) {
         renderBranchTabs(side);
         renderBranchButton(side);
-        updateBranchModifiedIndicator(side);
       }
 
       function updatePanelTitles() {
@@ -6136,6 +6087,41 @@
           if (el) el.addEventListener('click', (e) => { e.stopPropagation(); startTitleRename(side); });
         }
         updatePanelTitles();
+      }
+
+      // Quiet per-panel Undo / Redo icons next to Preview | Response.
+      // Hidden until the panel has history; mousedown prevents stealing editor focus.
+      function updatePaneHistory(side) {
+        if (!mergeView) return;
+        const wrap = document.getElementById(`pane-history-${side}`);
+        if (!wrap) return;
+        const view = side === 'left' ? mergeView.a : mergeView.b;
+        const canUndo = undoDepth(view.state) > 0;
+        const canRedo = redoDepth(view.state) > 0;
+        wrap.hidden = !(canUndo || canRedo);
+        const undoBtn = wrap.querySelector('[data-history="undo"]');
+        const redoBtn = wrap.querySelector('[data-history="redo"]');
+        if (undoBtn) undoBtn.disabled = !canUndo;
+        if (redoBtn) redoBtn.disabled = !canRedo;
+      }
+
+      function initPaneHistory() {
+        for (const side of ['left', 'right']) {
+          const wrap = document.getElementById(`pane-history-${side}`);
+          if (!wrap) continue;
+          wrap.addEventListener('mousedown', (e) => {
+            if (e.target.closest('button')) e.preventDefault();
+          });
+          wrap.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-history]');
+            if (!btn || btn.disabled || !mergeView) return;
+            const view = side === 'left' ? mergeView.a : mergeView.b;
+            if (btn.dataset.history === 'undo') undo(view);
+            else redo(view);
+            updatePaneHistory(side);
+          });
+          updatePaneHistory(side);
+        }
       }
 
       function branchTabEl(side, id) {
@@ -6174,15 +6160,10 @@
           ? `${b.name} — double-click to rename`
           : `Switch to ${b.name} (double-click to rename)`;
 
-        const status = document.createElement('span');
-        status.className = 'branch-tab-status';
-        status.setAttribute('role', 'img');
-        paintSaveState(status, branchSaveState(side, b.id));
-
         const name = document.createElement('span');
         name.className = 'branch-tab-name';
         name.textContent = b.name;
-        tab.append(status, name);
+        tab.append(name);
 
         // The main branch is the panel's home and cannot be deleted.
         if (!isMainBranch(b.id)) {
@@ -6223,10 +6204,6 @@
           if (closeBtn) {
             e.stopPropagation();
             requestDeleteBranch(side, id, tab, closeBtn);
-            return;
-          }
-          if (e.target.closest('.branch-tab-status[data-state="unsaved"]')) {
-            saveCurrentToBranch(side);
             return;
           }
           if (id !== activeBranches[side]) switchBranch(side, id);
@@ -6306,17 +6283,13 @@
         const icon = document.createElement('span');
         icon.className = 'branch-icon';
         icon.textContent = '🌿';
-        const status = document.createElement('span');
-        status.className = 'branch-tab-status';
-        status.setAttribute('role', 'img');
-        paintSaveState(status, branchSaveState(side, activeBranches[side]));
         const label = document.createElement('span');
         label.className = 'branch-selector-name';
         label.textContent = name;
         const arrow = document.createElement('span');
         arrow.className = 'branch-arrow';
         arrow.textContent = '▾';
-        btn.append(icon, status, label, arrow);
+        btn.append(icon, label, arrow);
         btn.title = `Branch: ${name} — switch branch (${side} panel)`;
         btn.setAttribute('aria-label', btn.title);
       }
@@ -6545,18 +6518,6 @@
 
         const actions = document.createElement('div');
         actions.className = 'pane-footer-actions';
-        const save = document.createElement('button');
-        save.type = 'button';
-        save.className = 'branch-save-btn';
-        save.hidden = true;
-        save.textContent = 'Save';     // the amber dot before it is CSS
-        save.title = 'Save this panel to its branch';
-        save.setAttribute('aria-label', 'Save this panel to its branch');
-        save.onclick = (e) => {
-          e.stopPropagation();
-          saveCurrentToBranch(side);
-        };
-        actions.appendChild(save);
 
         footer.append(strip, actions);
         paneElement.appendChild(footer);
@@ -10222,14 +10183,10 @@
             if (leftBranchId) {
               await window.BranchManager.saveBranch(leftBranchId, '', { source: 'clear-all' });
               setBaseline('left', leftBranchId, '');
-              branchModified.left = false;
-              updateBranchModifiedIndicator('left');
             }
             if (rightBranchId) {
               await window.BranchManager.saveBranch(rightBranchId, '', { source: 'clear-all' });
               setBaseline('right', rightBranchId, '');
-              branchModified.right = false;
-              updateBranchModifiedIndicator('right');
             }
           } catch (err) {
             console.warn('Failed to save cleared branches:', err);
@@ -10319,32 +10276,35 @@
         _ignorePristine = null;
         _lastAlignMemo = null;
         let dispatched = false;
-        if (transformActive() && L.trim() && R.trim()) {
-          dispatched = job ? await transformAndDispatchAsync(L, R, job) : transformAndDispatch(L, R);
-        }
-        if (!dispatched) {
-          if (job) {
-            job.phase('render');
-            job.update(0, 1, `Loading ${fmtBytes(L.length + R.length)} into the editors`);
-            await window.ProcessingUI.yieldToPaint();
-            if (job.cancelled) throw new CancelledError();
+        _noHistory = true;
+        try {
+          if (transformActive() && L.trim() && R.trim()) {
+            dispatched = job ? await transformAndDispatchAsync(L, R, job) : transformAndDispatch(L, R);
           }
-          _alignedRender = false;
-          _rowAligned = false;
-          syncDiffConfig(L.length + R.length);   // before the write: see syncDiffConfig
-          _blockAligning = true;
-          try {
-            setPaneIfChanged(mergeView.a, L);
-            setPaneIfChanged(mergeView.b, R);
-          } finally { _blockAligning = false; }
-          _lastAlignMemo = null;
-          // Gap lines an older save carried only mean something to Block Diff.
-          if (!transformActive()) removeBlockAlignment();
-          ensureDiffFresh();
-          if (job) job.update(1, 1, 'Done');
-        }
-        checkBranchModified('left');
-        checkBranchModified('right');
+          if (!dispatched) {
+            if (job) {
+              job.phase('render');
+              job.update(0, 1, `Loading ${fmtBytes(L.length + R.length)} into the editors`);
+              await window.ProcessingUI.yieldToPaint();
+              if (job.cancelled) throw new CancelledError();
+            }
+            _alignedRender = false;
+            _rowAligned = false;
+            syncDiffConfig(L.length + R.length);   // before the write: see syncDiffConfig
+            _blockAligning = true;
+            try {
+              setPaneIfChanged(mergeView.a, L);
+              setPaneIfChanged(mergeView.b, R);
+            } finally { _blockAligning = false; }
+            _lastAlignMemo = null;
+            // Gap lines an older save carried only mean something to Block Diff.
+            if (!transformActive()) removeBlockAlignment();
+            ensureDiffFresh();
+            if (job) job.update(1, 1, 'Done');
+          }
+        } finally { _noHistory = false; }
+        updatePaneHistory('left');
+        updatePaneHistory('right');
         updateDiffStatus();
         refreshMergeViewIfNeeded();
         afterContentChanged({ checkSize: false });
@@ -10509,9 +10469,9 @@
             }
           }
 
-          // Mark branches as modified (check in background)
-          checkBranchModified('left');
-          checkBranchModified('right');
+          // Auto-save active branches in the background
+          autoSaveBranch('left', leftContent);
+          autoSaveBranch('right', rightContent);
         }
 
         updateClearButtonVisibility();
