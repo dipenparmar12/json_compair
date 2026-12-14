@@ -48,7 +48,7 @@
   var TITLE_MAX = 10000;              // Chrome: maxRenderableStringLength
   var VALUE_MAX = 1000;               // chars put in a row (CSS ellipsis shows less)
   var ROW_H = 18, INDENT = 14, OVERSCAN = 20;
-  var MAX_LEVEL = 6;                  // maximum level for expand-both / default expand
+  var DEFAULT_LEVEL = 6;              // default auto-expand depth on paste/load (no upper limit on manual expand)
   var STICKY_MAX = 5;                 // VS Code: editor.stickyScroll.maxLineCount
 
   function rowHeightFor(fontSize) {
@@ -56,9 +56,10 @@
     return Math.round(fs * 1.5);
   }
   function resolveDefaultLevel(v) {
-    if (v === 'all' || v === Infinity || v == null) return MAX_LEVEL;
+    if (v === 'all' || v === Infinity) return Infinity;
+    if (v == null || v === '') return DEFAULT_LEVEL;
     var n = Number(v);
-    return isNaN(n) ? MAX_LEVEL : Math.max(1, Math.min(MAX_LEVEL, Math.round(n)));
+    return isNaN(n) ? DEFAULT_LEVEL : Math.max(1, Math.round(n));
   }
 
   // Where row i lands when its pinned copy at depth k is clicked: k rows below
@@ -906,7 +907,7 @@
       model: null,
       linked: true,
       changesOnly: false,
-      defaultLevel: 'all',
+      defaultLevel: DEFAULT_LEVEL,
       fontSize: 12,
       rowH: ROW_H,
       resetNext: false,
@@ -1039,25 +1040,24 @@
 
     function currentLevel() {
       var s = C.shown.l ? 'l' : C.shown.r ? 'r' : null;
-      if (!s || !C.model) return { level: 0, more: false, atMax: false };
+      if (!s || !C.model) return { level: 0, more: false };
       var lv = openLevel(C.rows[s], C.open[s]), last = C.lastLevel;
-      var atMax = lv >= MAX_LEVEL;
-      // A deeper level may exist unless at MAX_LEVEL or the last level change
-      // proved there is none and nothing has been opened or closed by hand since.
-      return { level: lv, more: !atMax && !(last && !last.more && last.level === lv), atMax: atMax };
+      // A deeper level may exist unless the last level change proved there
+      // is none and nothing has been opened or closed by hand since.
+      return { level: lv, more: !(last && !last.more && last.level === lv) };
     }
-    // One level more or less than the rows show now (clamped to 1..MAX_LEVEL).
+    // One level more or less than the rows show now.
     function stepLevel(dir) {
       var now = currentLevel();
       if (dir > 0 && !now.more) return null;
-      return setLevel(Math.max(1, Math.min(MAX_LEVEL, now.level + dir)));
+      return setLevel(Math.max(1, now.level + dir));
     }
 
-    // Open exactly `level` levels (capped at MAX_LEVEL) in every panel showing Preview.
+    // Open exactly `level` levels in every panel showing Preview (no hard depth limit).
     function setLevel(level) {
       var m = C.model;
       if (!m) return null;
-      var target = Math.max(1, Math.min(MAX_LEVEL, level));
+      var target = Math.max(1, level);
       var filter = C.changesOnly ? function (c) { var st = status(m, c); return st !== S.EQUAL && st !== S.IGNORED; } : null;
       var r = null;
       SIDES.forEach(function (s) {
@@ -1524,7 +1524,7 @@
   var api = {
     S: S,
     LIMITS: { PREVIEW_CHARS: PREVIEW_CHARS, BUCKET: BUCKET, AUTO_ROWS: AUTO_ROWS, AUTO_DEPTH: AUTO_DEPTH,
-              EXPAND_ALL_MAX_ROWS: EXPAND_ALL_MAX_ROWS, ROW_H: ROW_H, MAX_LEVEL: MAX_LEVEL },
+              EXPAND_ALL_MAX_ROWS: EXPAND_ALL_MAX_ROWS, ROW_H: ROW_H, DEFAULT_LEVEL: DEFAULT_LEVEL },
     rowHeightFor: rowHeightFor,
     resolveDefaultLevel: resolveDefaultLevel,
     summary: summary,

@@ -350,16 +350,18 @@
               <label class="setting-row row-inline">
                 <span class="setting-text">
                   <span class="setting-title">Default expand level</span>
-                  <span class="setting-desc">How many levels open automatically when content is pasted or loaded (maximum 6).</span>
+                  <span class="setting-desc">How many levels open automatically when content is pasted or loaded. You can still expand deeper at any time.</span>
                 </span>
                 <select id="setting-preview-default-level" class="settings-select">
-                  <option value="all">All levels (max 6)</option>
                   <option value="1">Level 1</option>
                   <option value="2">Level 2</option>
                   <option value="3">Level 3</option>
                   <option value="4">Level 4</option>
                   <option value="5">Level 5</option>
-                  <option value="6">Level 6</option>
+                  <option value="6" selected>Level 6 (Default)</option>
+                  <option value="8">Level 8</option>
+                  <option value="10">Level 10</option>
+                  <option value="all">All levels</option>
                 </select>
               </label>
 
@@ -712,7 +714,7 @@
               <button id="btn-preview-level-down" class="btn btn-ghost btn-icon pv-step" title="Collapse one level (Alt+Minus)" aria-label="Collapse one level">−</button>
               <span id="preview-level" class="pv-level" aria-live="polite" title="How many levels are open">Level 1</span>
               <button id="btn-preview-level-up" class="btn btn-ghost btn-icon pv-step" title="Expand one more level (Alt+Plus)" aria-label="Expand one more level">+</button>
-              <button id="btn-preview-expand-all" class="btn btn-ghost btn-icon" title="Expand all — up to 6 levels" aria-label="Expand all">
+              <button id="btn-preview-expand-all" class="btn btn-ghost btn-icon" title="Expand all — up to 100,000 rows" aria-label="Expand all">
                 <svg class="i"><use href="#i-expand-all"/></svg>
               </button>
             </span>
@@ -8843,7 +8845,7 @@
           linked: SettingsManager.get('previewLinkTree') !== false,
           changesOnly: SettingsManager.get('previewChangesOnly') === true,
           sticky: SettingsManager.get('previewSticky') !== false,
-          defaultLevel: SettingsManager.get('previewDefaultLevel') || 'all',
+          defaultLevel: SettingsManager.get('previewDefaultLevel') ?? 6,
           fontSize: initFontSize
         });
         applyPreviewFontSize(initFontSize, false);
@@ -8970,7 +8972,7 @@
         const out = document.getElementById('preview-level');
         if (!out || !previewCtl) return;
         const now = previewCtl.level();
-        out.textContent = now.more ? `Level ${now.level}` : (now.atMax ? `Level ${now.level} · max` : `Level ${now.level} · all`);
+        out.textContent = now.more ? `Level ${now.level}` : `Level ${now.level} · all`;
         document.getElementById('btn-preview-level-down').disabled = now.level <= 1;
         document.getElementById('btn-preview-collapse-all').disabled = now.level <= 1;
         document.getElementById('btn-preview-level-up').disabled = !now.more;
@@ -9034,7 +9036,7 @@
             linked: SettingsManager.get('previewLinkTree') !== false,
             changesOnly: SettingsManager.get('previewChangesOnly') === true,
             sticky: SettingsManager.get('previewSticky') !== false,
-            defaultLevel: SettingsManager.get('previewDefaultLevel') || 'all'
+            defaultLevel: SettingsManager.get('previewDefaultLevel') ?? 6
           });
         }
         syncPreviewControls();
@@ -9049,7 +9051,7 @@
         set('setting-preview-link-tree', 'checked', g('previewLinkTree') !== false);
         set('setting-preview-changes-only', 'checked', g('previewChangesOnly') === true);
         set('setting-preview-sticky', 'checked', g('previewSticky') !== false);
-        set('setting-preview-default-level', 'value', String(g('previewDefaultLevel') || 'all'));
+        set('setting-preview-default-level', 'value', String(g('previewDefaultLevel') ?? 6));
         set('setting-preview-font-size', 'value', String(g('previewFontSize') || 12));
         const only = document.getElementById('btn-preview-changes');
         if (only) only.setAttribute('aria-pressed', String(g('previewChangesOnly') === true));

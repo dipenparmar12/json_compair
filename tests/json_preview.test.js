@@ -467,15 +467,26 @@ for (const [n, want] of [[1, 1], [100, 100], [101, 100], [250, 100], [10000, 100
   check('PINNED', 'respects custom row height for larger font', P.pinnedScrollTop(10, 2, 24) === 192);
 }
 
-// Default expand level cap (MAX_LEVEL = 6) and unified font-size row height.
+// Default expand level (default 6, no upper cap) and unified font-size row height.
 {
-  eqv('CONFIG', 'MAX_LEVEL is 6', P.LIMITS.MAX_LEVEL, 6);
-  eqv('CONFIG', 'resolveDefaultLevel all → 6', P.resolveDefaultLevel('all'), 6);
+  eqv('CONFIG', 'DEFAULT_LEVEL is 6', P.LIMITS.DEFAULT_LEVEL, 6);
+  eqv('CONFIG', 'resolveDefaultLevel null → 6', P.resolveDefaultLevel(null), 6);
+  eqv('CONFIG', 'resolveDefaultLevel all → Infinity', P.resolveDefaultLevel('all'), Infinity);
   eqv('CONFIG', 'resolveDefaultLevel 3 → 3', P.resolveDefaultLevel('3'), 3);
-  eqv('CONFIG', 'resolveDefaultLevel clamps > 6', P.resolveDefaultLevel(10), 6);
+  eqv('CONFIG', 'resolveDefaultLevel 12 stays 12 (no cap)', P.resolveDefaultLevel(12), 12);
   eqv('CONFIG', 'resolveDefaultLevel clamps < 1', P.resolveDefaultLevel(0), 1);
   eqv('CONFIG', 'rowHeightFor default 12px → 18px', P.rowHeightFor(12), 18);
   eqv('CONFIG', 'rowHeightFor 16px → 24px', P.rowHeightFor(16), 24);
+
+  // 12-level deep document expands past level 6 when requested.
+  let deepL = { leaf: 1 }, deepR = { leaf: 2 };
+  for (let d = 0; d < 11; d++) { deepL = { nested: deepL }; deepR = { nested: deepR }; }
+  const md = model(deepL, deepR);
+  const od = new Set();
+  const r6 = P.expandToLevel(md, 6, od, null, null);
+  check('CONFIG', '12-level doc at default level 6 reports more=true', r6.level === 6 && r6.more, JSON.stringify(r6));
+  const rAll = P.expandToLevel(md, Infinity, od, null, null);
+  check('CONFIG', '12-level doc expands all 12 levels without cap', rAll.level === 12 && !rAll.more, JSON.stringify(rAll));
 }
 
 console.log(`\njson_preview: ${pass} passed, ${fail} failed`);
