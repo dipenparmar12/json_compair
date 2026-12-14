@@ -4330,23 +4330,41 @@ button:disabled,
 }
 @media (max-width: 880px) { .pv-level { min-width: 0; } }
 
-/* Search: one field for both trees, its counter inside, ↑ ↓ and options. */
+/* Search: one field for both trees, counter + inline VS Code-style toggles inside, ↑ ↓ beside it. */
 .pv-find { display: inline-flex; align-items: center; gap: 0; margin-right: 2px; }
 .pv-find-box {
-    display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px;
+    display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 3px 0 6px;
     border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
     color: var(--text-faint); cursor: text;
 }
 .pv-find-box:focus-within { border-color: var(--accent); color: var(--text-muted); }
-.pv-find-box .i { width: 13px; height: 13px; flex: 0 0 auto; }
+.pv-find-box .pv-find-ico { width: 13px; height: 13px; flex: 0 0 auto; }
 .pv-find-box input {
-    width: 150px; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent;
+    width: 144px; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent;
     color: var(--text); font: 12px/1 var(--font-ui);
 }
 .pv-find-box input::-webkit-search-cancel-button { cursor: pointer; }
 .pv-find-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-find-count:empty { display: none; }
 .pv-find-count[data-none="true"] { color: var(--diff-del-strong); }
+.pv-find-opts {
+    display: inline-flex; align-items: center; gap: 1px; flex: 0 0 auto;
+    margin-left: 2px; padding-left: 3px; border-left: 1px solid var(--border);
+}
+.pv-opt-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 3px;
+    border: 1px solid transparent; border-radius: 3px;
+    background: transparent; color: var(--text-muted);
+    font: 600 11px/1 var(--font-mono, monospace);
+    cursor: pointer; transition: none;
+}
+.pv-opt-btn .i { width: 12px; height: 12px; }
+.pv-opt-btn:hover { background: var(--bg-hover); color: var(--text); }
+.pv-opt-btn[aria-pressed="true"] {
+    background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+}
+.pv-opt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .compare-bar .pv-find .btn-icon { width: 26px; height: 26px; }
 .pv-find .btn-icon:disabled { opacity: 0.35; cursor: default; }
 .pv-find-terms { display: inline-flex; gap: 4px; margin-left: 4px; max-width: 280px; overflow: hidden; }
@@ -4357,22 +4375,7 @@ button:disabled,
 }
 .pv-term i { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
 .pv-term b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.pv-find-panel { width: 280px; left: 0; right: auto; }
-.pv-find-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px; }
-.pv-find-label { font-size: 12px; color: var(--text-muted); }
-.pv-find-hint { margin: 6px 2px 2px; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
-.pv-find-hint code { font: 11px var(--font-mono, monospace); color: var(--text); }
-/* Same look as the Preview | Response switch. */
-.pv-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg); }
-.pv-seg button {
-    padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--text-muted);
-    font: 500 11.5px/22px var(--font-ui); cursor: pointer;
-}
-.pv-seg button + button { border-left: 1px solid var(--border); }
-.pv-seg button:hover { background: var(--bg-hover); color: var(--text); }
-.pv-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.pv-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (max-width: 880px) { .pv-find-box input { width: 96px; } .pv-find-terms { display: none; } }
+@media (max-width: 880px) { .pv-find-box input { width: 90px; } .pv-find-terms { display: none; } }
 
 /* --- the pane --- */
 .cm-mergeViewEditor.is-preview > .cm-editor { visibility: hidden; }
@@ -4395,7 +4398,9 @@ button:disabled,
     overflow-x: hidden;            /* long values end in an ellipsis instead */
     overflow-y: auto;
     outline: none;
-    font: 12px/18px var(--font-mono);
+    font-family: var(--font-mono);
+    font-size: var(--jp-font-size, 12px);
+    line-height: var(--jp-row-h, 18px);
     color: var(--text);
 }
 .jp-scroll:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -4404,7 +4409,10 @@ button:disabled,
    rows, under nothing else; a hairline + soft shadow marks the edge. */
 .jp-sticky {
     position: absolute; top: 0; left: 0; right: 0; z-index: 2;
-    font: 12px/18px var(--font-mono); color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--jp-font-size, 12px);
+    line-height: var(--jp-row-h, 18px);
+    color: var(--text);
     background: var(--bg);
     border-bottom: 1px solid var(--border);
     box-shadow: 0 2px 4px -2px rgba(0, 0, 0, 0.18);
@@ -4416,7 +4424,7 @@ button:disabled,
     position: absolute;
     left: 0;
     right: 0;
-    height: 18px;
+    height: var(--jp-row-h, 18px);
     padding-right: 10px;
     white-space: nowrap;
     overflow: hidden;
@@ -4439,17 +4447,17 @@ button:disabled,
 .jp-scroll:focus .jp-row.is-sel { background: var(--jp-sel-focus); }
 
 .jp-caret {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 12px;
-    height: 18px;
+    height: var(--jp-row-h, 18px);
     vertical-align: top;
     color: var(--text-muted);
-    text-align: center;
 }
 .jp-caret::before {
     content: '';
     display: inline-block;
-    margin-top: 5px;
     border-style: solid;
     border-width: 4px 0 4px 6px;
     border-color: transparent transparent transparent currentColor;

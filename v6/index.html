@@ -343,8 +343,39 @@
                 <input type="checkbox" id="setting-preview-link-tree" checked />
                 <div class="setting-text">
                   <div class="setting-title">Expand both panels together</div>
-                  <div class="setting-desc">Both trees open, select and scroll together, row for row, with a blank row where one side has nothing. Off: each panel explores on its own. The Link button above the panels does the same while Preview is showing.</div>
+                  <div class="setting-desc">Both trees open, select and scroll together, row for row, with a blank row where one side has nothing. Off: each panel explores on its own.</div>
                 </div>
+              </label>
+
+              <label class="setting-row row-inline">
+                <span class="setting-text">
+                  <span class="setting-title">Default expand level</span>
+                  <span class="setting-desc">How many levels open automatically when content is pasted or loaded (maximum 6).</span>
+                </span>
+                <select id="setting-preview-default-level" class="settings-select">
+                  <option value="all">All levels (max 6)</option>
+                  <option value="1">Level 1</option>
+                  <option value="2">Level 2</option>
+                  <option value="3">Level 3</option>
+                  <option value="4">Level 4</option>
+                  <option value="5">Level 5</option>
+                  <option value="6">Level 6</option>
+                </select>
+              </label>
+
+              <label class="setting-row row-inline">
+                <span class="setting-text">
+                  <span class="setting-title">Preview font size</span>
+                  <span class="setting-desc">Unified text size for both Preview panels.</span>
+                </span>
+                <select id="setting-preview-font-size" class="settings-select">
+                  <option value="12">12 px (Default)</option>
+                  <option value="13">13 px</option>
+                  <option value="14">14 px</option>
+                  <option value="15">15 px</option>
+                  <option value="16">16 px</option>
+                  <option value="18">18 px</option>
+                </select>
               </label>
 
               <label class="setting-row">
@@ -644,14 +675,24 @@
           <!-- Shown only while a panel is in Preview: they change what the trees show. -->
           <span id="preview-tools" class="preview-tools" hidden>
             <!-- Search the tree: "a, b" = two terms, each its own colour. -->
-            <span class="menu-anchor pv-find" role="search">
-              <label class="pv-find-box">
-                <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+            <span class="pv-find" role="search">
+              <div class="pv-find-box">
+                <svg class="i pv-find-ico" aria-hidden="true"><use href="#i-search"/></svg>
                 <input id="preview-search" type="search" autocomplete="off" spellcheck="false"
                        placeholder="Find — a, b for more" aria-label="Find keys and values in the tree (Ctrl+F)"
-                       title="Find keys and values. Separate terms with commas; each gets its own colour. a.b finds key b inside a.">
+                       title="Find keys and values. Separate terms with commas — each gets its own colour. user.city finds key city inside user. Enter / Shift+Enter step through matches, Escape clears.">
                 <span id="preview-search-count" class="pv-find-count" aria-live="polite"></span>
-              </label>
+                <span class="pv-find-opts" role="group" aria-label="Search options">
+                  <button type="button" id="btn-preview-find-exact" class="pv-opt-btn" data-match="exact" aria-pressed="false"
+                          title="Exact match — whole key or value, same case (off: Contains)" aria-label="Exact match">Aa</button>
+                  <button type="button" id="btn-preview-find-fuzzy" class="pv-opt-btn" data-match="fuzzy" aria-pressed="false"
+                          title="Fuzzy match — letters in order, close together: nyc → New York City (off: Contains)" aria-label="Fuzzy match">~</button>
+                  <button type="button" id="btn-preview-find-filter" class="pv-opt-btn" data-show="filter" aria-pressed="false"
+                          title="Filter tree — show only matching rows and their parents (off: Highlight in full tree)" aria-label="Filter matching rows">
+                    <svg class="i"><use href="#i-filter"/></svg>
+                  </button>
+                </span>
+              </div>
               <span id="preview-search-terms" class="pv-find-terms" hidden></span>
               <button id="btn-preview-find-prev" class="btn btn-ghost btn-icon" title="Previous match (Shift+Enter)" aria-label="Previous match" disabled>
                 <svg class="i"><use href="#i-arrow-up"/></svg>
@@ -659,35 +700,7 @@
               <button id="btn-preview-find-next" class="btn btn-ghost btn-icon" title="Next match (Enter, F3)" aria-label="Next match" disabled>
                 <svg class="i"><use href="#i-arrow-down"/></svg>
               </button>
-              <button id="btn-preview-find-menu" class="btn btn-ghost btn-icon" title="Search options" aria-label="Search options"
-                      aria-haspopup="true" aria-expanded="false">
-                <svg class="i"><use href="#i-chevron-down"/></svg>
-              </button>
-              <div id="preview-search-panel" class="dropdown-panel pv-find-panel" style="display: none;">
-                <div class="pv-find-row">
-                  <span class="pv-find-label" id="pv-find-match-label">Match</span>
-                  <span class="pv-seg" data-opt="previewSearchMatch" role="group" aria-labelledby="pv-find-match-label">
-                    <button type="button" data-v="contains" title="Anywhere in a key or value, any case">Contains</button>
-                    <button type="button" data-v="exact" title="The whole key or value, same case">Exact</button>
-                    <button type="button" data-v="fuzzy" title="Its letters in order, close together: nyc → New York City">Fuzzy</button>
-                  </span>
-                </div>
-                <div class="pv-find-row">
-                  <span class="pv-find-label" id="pv-find-show-label">Show</span>
-                  <span class="pv-seg" data-opt="previewSearchShow" role="group" aria-labelledby="pv-find-show-label">
-                    <button type="button" data-v="highlight" title="Mark matches in the full tree">Highlight</button>
-                    <button type="button" data-v="filter" title="Show only matching rows and the rows above them">Filter</button>
-                  </span>
-                </div>
-                <p class="pv-find-hint">Separate terms with commas — each gets its own colour.
-                  <code>user.city</code> finds the key <code>city</code> inside <code>user</code>.
-                  Enter / Shift+Enter step through matches, Escape clears.</p>
-              </div>
             </span>
-            <button id="btn-preview-link" class="btn btn-ghost" aria-pressed="true"
-                    title="Linked: both trees open, select and scroll together, row for row. Off: each panel on its own.">
-              <svg class="i"><use href="#i-link"/></svg><span class="btn-label">Link</span>
-            </button>
             <button id="btn-preview-changes" class="btn btn-ghost" aria-pressed="false"
                     title="Hide rows that are the same on both sides">
               <svg class="i"><use href="#i-filter"/></svg><span class="btn-label">Changes only</span>
@@ -699,7 +712,7 @@
               <button id="btn-preview-level-down" class="btn btn-ghost btn-icon pv-step" title="Collapse one level (Alt+Minus)" aria-label="Collapse one level">−</button>
               <span id="preview-level" class="pv-level" aria-live="polite" title="How many levels are open">Level 1</span>
               <button id="btn-preview-level-up" class="btn btn-ghost btn-icon pv-step" title="Expand one more level (Alt+Plus)" aria-label="Expand one more level">+</button>
-              <button id="btn-preview-expand-all" class="btn btn-ghost btn-icon" title="Expand all — up to 100,000 rows" aria-label="Expand all">
+              <button id="btn-preview-expand-all" class="btn btn-ghost btn-icon" title="Expand all — up to 6 levels" aria-label="Expand all">
                 <svg class="i"><use href="#i-expand-all"/></svg>
               </button>
             </span>
@@ -1692,7 +1705,7 @@
       // toggle now closes the rest first.
       // ---------------------------------------------------------------------
       const MENU_PANEL_IDS = ['format-panel', 'sort-panel', 'settings-panel',
-                              'ignore-panel', 'extra-settings-panel', 'preview-search-panel'];
+                              'ignore-panel', 'extra-settings-panel'];
 
       function closeMenus(exceptId) {
         for (const id of MENU_PANEL_IDS) {
@@ -3604,6 +3617,16 @@
           setPreviewOption('previewChangesOnly', e.target.checked));
         document.getElementById('setting-preview-sticky').addEventListener('change', (e) =>
           setPreviewOption('previewSticky', e.target.checked));
+        document.getElementById('setting-preview-default-level').addEventListener('change', (e) => {
+          const val = e.target.value;
+          setPreviewOption('previewDefaultLevel', val);
+          if (previewCtl && _pv.model) {
+            previewCtl.setLevel(val === 'all' ? Infinity : Number(val));
+          }
+        });
+        document.getElementById('setting-preview-font-size').addEventListener('change', (e) => {
+          applyPreviewFontSize(e.target.value, true);
+        });
 
         // Performance mode settings
         initializePerformanceSettings();
@@ -8815,17 +8838,19 @@
           previewWant[side] = open === 'preview' || open === 'response' ? open
             : (last[side] === 'preview' ? 'preview' : 'response');
         }
+        const initFontSize = SettingsManager.get('previewFontSize') || 12;
         previewCtl.setOptions({
           linked: SettingsManager.get('previewLinkTree') !== false,
           changesOnly: SettingsManager.get('previewChangesOnly') === true,
-          sticky: SettingsManager.get('previewSticky') !== false
+          sticky: SettingsManager.get('previewSticky') !== false,
+          defaultLevel: SettingsManager.get('previewDefaultLevel') || 'all',
+          fontSize: initFontSize
         });
+        applyPreviewFontSize(initFontSize, false);
 
         document.querySelectorAll('.pv-switch button').forEach((b) => {
           b.addEventListener('click', () => setPreviewView(b.parentElement.dataset.side, b.dataset.view, true));
         });
-        document.getElementById('btn-preview-link').addEventListener('click', () =>
-          setPreviewOption('previewLinkTree', !(SettingsManager.get('previewLinkTree') !== false)));
         document.getElementById('btn-preview-changes').addEventListener('click', () =>
           setPreviewOption('previewChangesOnly', SettingsManager.get('previewChangesOnly') !== true));
         document.getElementById('btn-preview-level-down').addEventListener('click', () => previewCtl.stepLevel(-1));
@@ -8843,9 +8868,11 @@
       // "Search"); this only feeds it the text and options and draws the result.
       function initPreviewSearch() {
         const input = document.getElementById('preview-search');
-        const menuBtn = document.getElementById('btn-preview-find-menu');
-        const panel = document.getElementById('preview-search-panel');
-        if (!input || !panel) return;
+        const exactBtn = document.getElementById('btn-preview-find-exact');
+        const fuzzyBtn = document.getElementById('btn-preview-find-fuzzy');
+        const filterBtn = document.getElementById('btn-preview-find-filter');
+        const box = input && input.closest('.pv-find-box');
+        if (!input || !exactBtn || !fuzzyBtn || !filterBtn) return;
         let timer = 0;
         const run = () => {
           clearTimeout(timer);
@@ -8856,6 +8883,14 @@
             show: SettingsManager.get('previewSearchShow') || 'highlight'
           });
         };
+        if (box) {
+          box.addEventListener('mousedown', (e) => {
+            if (!e.target.closest('button') && e.target !== input) {
+              e.preventDefault();
+              input.focus();
+            }
+          });
+        }
         input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === 'F3') {
@@ -8870,34 +8905,32 @@
         });
         document.getElementById('btn-preview-find-prev').addEventListener('click', () => previewCtl.findNext(-1));
         document.getElementById('btn-preview-find-next').addEventListener('click', () => previewCtl.findNext(1));
-        menuBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const open = panel.style.display !== 'none';
-          closeMenus('preview-search-panel');
-          panel.style.display = open ? 'none' : 'block';
-          menuBtn.setAttribute('aria-expanded', String(!open));
-        });
-        document.addEventListener('click', (e) => {
-          if (panel.style.display !== 'none' && !panel.contains(e.target) && !menuBtn.contains(e.target)) {
-            panel.style.display = 'none';
-            menuBtn.setAttribute('aria-expanded', 'false');
-          }
-        });
-        panel.querySelectorAll('.pv-seg button').forEach((b) => {
-          b.addEventListener('click', () => {
-            SettingsManager.set(b.parentElement.dataset.opt, b.dataset.v);
-            syncPreviewSearchOptions();
-            if (input.value.trim()) run();
-          });
+        const toggleMatch = (mode) => {
+          const cur = SettingsManager.get('previewSearchMatch') || 'contains';
+          SettingsManager.set('previewSearchMatch', cur === mode ? 'contains' : mode);
+          syncPreviewSearchOptions();
+          if (input.value.trim()) run();
+        };
+        exactBtn.addEventListener('click', () => toggleMatch('exact'));
+        fuzzyBtn.addEventListener('click', () => toggleMatch('fuzzy'));
+        filterBtn.addEventListener('click', () => {
+          const cur = SettingsManager.get('previewSearchShow') || 'highlight';
+          SettingsManager.set('previewSearchShow', cur === 'filter' ? 'highlight' : 'filter');
+          syncPreviewSearchOptions();
+          if (input.value.trim()) run();
         });
         syncPreviewSearchOptions();
       }
 
       function syncPreviewSearchOptions() {
-        document.querySelectorAll('#preview-search-panel .pv-seg').forEach((seg) => {
-          const v = SettingsManager.get(seg.dataset.opt) || seg.querySelector('button').dataset.v;
-          seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-        });
+        const match = SettingsManager.get('previewSearchMatch') || 'contains';
+        const show = SettingsManager.get('previewSearchShow') || 'highlight';
+        const exactBtn = document.getElementById('btn-preview-find-exact');
+        const fuzzyBtn = document.getElementById('btn-preview-find-fuzzy');
+        const filterBtn = document.getElementById('btn-preview-find-filter');
+        if (exactBtn) exactBtn.setAttribute('aria-pressed', String(match === 'exact'));
+        if (fuzzyBtn) fuzzyBtn.setAttribute('aria-pressed', String(match === 'fuzzy'));
+        if (filterBtn) filterBtn.setAttribute('aria-pressed', String(show === 'filter'));
       }
 
       // Counter, per-term chips (two or more terms) and the step buttons.
@@ -8937,7 +8970,7 @@
         const out = document.getElementById('preview-level');
         if (!out || !previewCtl) return;
         const now = previewCtl.level();
-        out.textContent = now.more ? `Level ${now.level}` : `Level ${now.level} · all`;
+        out.textContent = now.more ? `Level ${now.level}` : (now.atMax ? `Level ${now.level} · max` : `Level ${now.level} · all`);
         document.getElementById('btn-preview-level-down').disabled = now.level <= 1;
         document.getElementById('btn-preview-collapse-all').disabled = now.level <= 1;
         document.getElementById('btn-preview-level-up').disabled = !now.more;
@@ -8977,11 +9010,21 @@
       // New content in a panel (paste, file, branch switch) opens in the view
       // the "Open content in" setting names; "Last used" leaves it alone.
       function applyOpenPreference(side) {
+        if (previewCtl) previewCtl.resetExpansion();
         const open = SettingsManager.get('previewOpen');
         if (open !== 'preview' && open !== 'response') return;
         const sides = SettingsManager.get('previewLinkViews') !== false ? ['left', 'right'] : [side];
         for (const s of sides) previewWant[s] = open;
         schedulePreviewRefresh(0);
+      }
+
+      function applyPreviewFontSize(size, persist) {
+        const fs = Math.max(11, Math.min(24, Number(size) || 12));
+        const rowH = window.JSONPreview ? window.JSONPreview.rowHeightFor(fs) : Math.round(fs * 1.5);
+        document.documentElement.style.setProperty('--jp-font-size', fs + 'px');
+        document.documentElement.style.setProperty('--jp-row-h', rowH + 'px');
+        if (persist) SettingsManager.set('previewFontSize', fs);
+        if (previewCtl) previewCtl.setOptions({ fontSize: fs });
       }
 
       function setPreviewOption(key, value) {
@@ -8990,7 +9033,8 @@
           previewCtl.setOptions({
             linked: SettingsManager.get('previewLinkTree') !== false,
             changesOnly: SettingsManager.get('previewChangesOnly') === true,
-            sticky: SettingsManager.get('previewSticky') !== false
+            sticky: SettingsManager.get('previewSticky') !== false,
+            defaultLevel: SettingsManager.get('previewDefaultLevel') || 'all'
           });
         }
         syncPreviewControls();
@@ -9005,8 +9049,8 @@
         set('setting-preview-link-tree', 'checked', g('previewLinkTree') !== false);
         set('setting-preview-changes-only', 'checked', g('previewChangesOnly') === true);
         set('setting-preview-sticky', 'checked', g('previewSticky') !== false);
-        const link = document.getElementById('btn-preview-link');
-        if (link) link.setAttribute('aria-pressed', String(g('previewLinkTree') !== false));
+        set('setting-preview-default-level', 'value', String(g('previewDefaultLevel') || 'all'));
+        set('setting-preview-font-size', 'value', String(g('previewFontSize') || 12));
         const only = document.getElementById('btn-preview-changes');
         if (only) only.setAttribute('aria-pressed', String(g('previewChangesOnly') === true));
       }

@@ -464,6 +464,18 @@ for (const [n, want] of [[1, 1], [100, 100], [101, 100], [250, 100], [10000, 100
   check('PINNED', 'depth 0 lands at its own row', P.pinnedScrollTop(10, 0) === 180);
   check('PINNED', 'depth 2 lands two rows lower than the top', P.pinnedScrollTop(10, 2) === 144);
   check('PINNED', 'clamped at 0', P.pinnedScrollTop(1, 3) === 0);
+  check('PINNED', 'respects custom row height for larger font', P.pinnedScrollTop(10, 2, 24) === 192);
+}
+
+// Default expand level cap (MAX_LEVEL = 6) and unified font-size row height.
+{
+  eqv('CONFIG', 'MAX_LEVEL is 6', P.LIMITS.MAX_LEVEL, 6);
+  eqv('CONFIG', 'resolveDefaultLevel all → 6', P.resolveDefaultLevel('all'), 6);
+  eqv('CONFIG', 'resolveDefaultLevel 3 → 3', P.resolveDefaultLevel('3'), 3);
+  eqv('CONFIG', 'resolveDefaultLevel clamps > 6', P.resolveDefaultLevel(10), 6);
+  eqv('CONFIG', 'resolveDefaultLevel clamps < 1', P.resolveDefaultLevel(0), 1);
+  eqv('CONFIG', 'rowHeightFor default 12px → 18px', P.rowHeightFor(12), 18);
+  eqv('CONFIG', 'rowHeightFor 16px → 24px', P.rowHeightFor(16), 24);
 }
 
 console.log(`\njson_preview: ${pass} passed, ${fail} failed`);

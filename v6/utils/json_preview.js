@@ -48,11 +48,22 @@
   var TITLE_MAX = 10000;              // Chrome: maxRenderableStringLength
   var VALUE_MAX = 1000;               // chars put in a row (CSS ellipsis shows less)
   var ROW_H = 18, INDENT = 14, OVERSCAN = 20;
+  var MAX_LEVEL = 6;                  // maximum level for expand-both / default expand
   var STICKY_MAX = 5;                 // VS Code: editor.stickyScroll.maxLineCount
+
+  function rowHeightFor(fontSize) {
+    var fs = Math.max(11, Math.min(24, Number(fontSize) || 12));
+    return Math.round(fs * 1.5);
+  }
+  function resolveDefaultLevel(v) {
+    if (v === 'all' || v === Infinity || v == null) return MAX_LEVEL;
+    var n = Number(v);
+    return isNaN(n) ? MAX_LEVEL : Math.max(1, Math.min(MAX_LEVEL, Math.round(n)));
+  }
 
   // Where row i lands when its pinned copy at depth k is clicked: k rows below
   // the top, so the k parents pinned above it stay pinned and it stays visible.
-  function pinnedScrollTop(i, k) { return Math.max(0, (i - k) * ROW_H); }
+  function pinnedScrollTop(i, k, rowH) { return Math.max(0, (i - k) * (rowH || ROW_H)); }
 
   var S = { NONE: 0, EQUAL: 1, CHANGED: 2, LEFT: 3, RIGHT: 4, IGNORED: 5 };
   var SEP = '\u0000';
@@ -895,6 +906,10 @@
       model: null,
       linked: true,
       changesOnly: false,
+      defaultLevel: 'all',
+      fontSize: 12,
+      rowH: ROW_H,
+      resetNext: false,
       open: { l: new Set(), r: null },
       sel: { l: null, r: null },
       rows: { l: [], r: [] },
@@ -919,7 +934,7 @@
       SIDES.forEach(function (s) {
         var P = C.pane[s];
         if (!P || !C.shown[s]) return;
-        P.spacer.style.height = (C.rows[s].length * ROW_H) + 'px';
+        P.spacer.style.height = (C.rows[s].length * C.rowH) + 'px';
         paint(s);
       });
       if (hooks.onLayout) hooks.onLayout();
@@ -1024,28 +1039,30 @@
 
     function currentLevel() {
       var s = C.shown.l ? 'l' : C.shown.r ? 'r' : null;
-      if (!s || !C.model) return { level: 0, more: false };
+      if (!s || !C.model) return { level: 0, more: false, atMax: false };
       var lv = openLevel(C.rows[s], C.open[s]), last = C.lastLevel;
-      // A deeper level may exist unless the last level change proved there
-      // is none and nothing has been opened or closed by hand since.
-      return { level: lv, more: !(last && !last.more && last.level === lv) };
+      var atMax = lv >= MAX_LEVEL;
+      // A deeper level may exist unless at MAX_LEVEL or the last level change
+      // proved there is none and nothing has been opened or closed by hand since.
+      return { level: lv, more: !atMax && !(last && !last.more && last.level === lv), atMax: atMax };
     }
-    // One level more or less than the rows show now.
+    // One level more or less than the rows show now (clamped to 1..MAX_LEVEL).
     function stepLevel(dir) {
       var now = currentLevel();
       if (dir > 0 && !now.more) return null;
-      return setLevel(Math.max(1, now.level + dir));
+      return setLevel(Math.max(1, Math.min(MAX_LEVEL, now.level + dir)));
     }
 
-    // Open exactly `level` levels in every panel showing Preview.
+    // Open exactly `level` levels (capped at MAX_LEVEL) in every panel showing Preview.
     function setLevel(level) {
       var m = C.model;
       if (!m) return null;
+      var target = Math.max(1, Math.min(MAX_LEVEL, level));
       var filter = C.changesOnly ? function (c) { var st = status(m, c); return st !== S.EQUAL && st !== S.IGNORED; } : null;
       var r = null;
       SIDES.forEach(function (s) {
         if (C.linked ? s === 'r' : !C.shown[s]) return;
-        var x = expandToLevel(m, Math.max(1, level), C.open[s], C.linked ? null : s, filter);
+        var x = expandToLevel(m, target, C.open[s], C.linked ? null : s, filter);
         r = !r ? x : { level: Math.max(r.level, x.level), capped: r.capped || x.capped, rows: Math.max(r.rows, x.rows), more: r.more || x.more };
       });
       C.lastLevel = r;
@@ -1062,8 +1079,8 @@
       if (!P || !C.shown[s] || !C.model) return;
       var rows = C.rows[s], m = C.model;
       var top = P.scroll.scrollTop, h = P.scroll.clientHeight || 600;
-      var start = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN);
-      var end = Math.min(rows.length, Math.ceil((top + h) / ROW_H) + OVERSCAN);
+      var start = Math.max(0, Math.floor(top / C.rowH) - OVERSCAN);
+      var end = Math.min(rows.length, Math.ceil((top + h) / C.rowH) + OVERSCAN);
       var sel = C.sel[s], html = '', side = C.linked ? null : s;
       for (var i = start; i < end; i++) html += rowHTML(m, rows[i], s, i, rows[i] === sel, side);
       P.layer.innerHTML = html;
@@ -1081,7 +1098,7 @@
     // is always one that has scrolled under the header. The root is never
     // pinned — its summary is the whole document.
     function stickyFor(s) {
-      var rows = C.rows[s], t = Math.floor(C.pane[s].scroll.scrollTop / ROW_H), chain = [];
+      var rows = C.rows[s], t = Math.floor(C.pane[s].scroll.scrollTop / C.rowH), chain = [];
       for (var d = 0; d < STICKY_MAX; d++) {
         var n = rows[t + d], anc = [];
         if (!n) break;
@@ -1099,13 +1116,13 @@
       var rows = C.rows[s], side = C.linked ? null : s, html = '';
       // The rows' indices: their ancestors sit within the last few hundred rows
       // above the top, so search back from it instead of from 0.
-      var i = Math.floor(P.scroll.scrollTop / ROW_H) + chain.length;
+      var i = Math.floor(P.scroll.scrollTop / C.rowH) + chain.length;
       for (var k = chain.length - 1; k >= 0; k--) {
         while (i >= 0 && rows[i] !== chain[k]) i--;
-        html = rowHTML(C.model, chain[k], s, i, false, side, k * ROW_H) + html;
+        html = rowHTML(C.model, chain[k], s, i, false, side, k * C.rowH) + html;
       }
       P.sticky.innerHTML = html;
-      P.sticky.style.height = (chain.length * ROW_H) + 'px';
+      P.sticky.style.height = (chain.length * C.rowH) + 'px';
       P.sticky.style.right = (P.scroll.offsetWidth - P.scroll.clientWidth) + 'px';
       P.sticky.hidden = false;
     }
@@ -1132,7 +1149,7 @@
     function rowHTML(m, n, s, i, selected, side, pinnedTop) {
       var has = s === 'l' ? n.hasL : n.hasR;
       var pinned = pinnedTop !== undefined;
-      var style = 'top:' + (pinned ? pinnedTop : i * ROW_H) + 'px';
+      var style = 'top:' + (pinned ? pinnedTop : i * C.rowH) + 'px';
       if (!has) return '<div class="jp-row jp-gap" style="' + style + '" data-i="' + i + '" aria-hidden="true"></div>';
       var st = status(m, n), v = valueOf(n, s), cls = 'jp-row';
       var canOpen = openableOn(n, s) || (!side && openable(n, null));
@@ -1199,10 +1216,10 @@
       var P = C.pane[s];
       var i = C.rows[s].indexOf(n);
       if (!P || i < 0) return;
-      var top = i * ROW_H, h = P.scroll.clientHeight;
-      if (center) P.scroll.scrollTop = Math.max(0, top - h / 2 + ROW_H);
+      var top = i * C.rowH, h = P.scroll.clientHeight;
+      if (center) P.scroll.scrollTop = Math.max(0, top - h / 2 + C.rowH);
       else if (top < P.scroll.scrollTop) P.scroll.scrollTop = top;
-      else if (top + ROW_H > P.scroll.scrollTop + h) P.scroll.scrollTop = top + ROW_H - h;
+      else if (top + C.rowH > P.scroll.scrollTop + h) P.scroll.scrollTop = top + C.rowH - h;
     }
 
     function toggle(s, n, recursive) {
@@ -1257,7 +1274,7 @@
         j = Math.max(0, Math.min(rows.length - 1, j));
         select(s, rows[j], { scroll: true });
       };
-      var page = Math.max(1, Math.floor(C.pane[s].scroll.clientHeight / ROW_H) - 1);
+      var page = Math.max(1, Math.floor(C.pane[s].scroll.clientHeight / C.rowH) - 1);
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (hooks.onNavKey) hooks.onNavKey(e.key === 'ArrowUp' ? -1 : 1);
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F') && hooks.onFindKey) {
@@ -1321,14 +1338,14 @@
       function pinnedHit(e) {
         var row = e.target.closest('.jp-row');
         var i = row ? +row.dataset.i : NaN, n = isNaN(i) ? null : C.rows[s][i];
-        return n ? { i: i, n: n, k: Math.round(row.offsetTop / ROW_H) } : null;
+        return n ? { i: i, n: n, k: Math.round(row.offsetTop / C.rowH) } : null;
       }
       P.sticky.addEventListener('mousedown', function (e) { e.preventDefault(); });
       P.sticky.addEventListener('click', function (e) {
         var hit = pinnedHit(e);
         if (!hit) return;
         if (e.target.closest('.jp-caret')) toggle(s, hit.n, e.altKey);
-        P.scroll.scrollTop = pinnedScrollTop(hit.i, hit.k);
+        P.scroll.scrollTop = pinnedScrollTop(hit.i, hit.k, C.rowH);
         select(s, hit.n);
         P.scroll.focus({ preventScroll: true });
       });
@@ -1397,18 +1414,31 @@
 
     return {
       mount: mount,
-      /** A new model. Expansion carries over by path; a first model opens Chrome-style. */
+      /** A new model. Fresh / pasted models open to defaultLevel (all up to MAX_LEVEL by default). */
       setModel: function (m) {
-        var fresh = !C.model || C.open.l.size <= 1;
+        var fresh = C.resetNext || !C.model || C.open.l.size <= 1;
+        C.resetNext = false;
         var oldSel = { l: C.sel.l && C.sel.l.id, r: C.sel.r && C.sel.r.id };
         C.model = m;
         C.lastLevel = null;
         if (C.findSpec) setTimeout(function () { if (C.model === m) setSearch(C.findSpec); }, 0);
         if (!m) return;
         if (fresh) {
-          C.open.l.clear();
-          autoExpand(m, C.open.l, null);
-          if (!C.linked) { C.open.r.clear(); C.open.r = new Set(C.open.l); }
+          var lv = resolveDefaultLevel(C.defaultLevel);
+          var filter = C.changesOnly ? function (c) { var st = status(m, c); return st !== S.EQUAL && st !== S.IGNORED; } : null;
+          C.lastLevel = expandToLevel(m, lv, C.open.l, C.linked ? null : 'l', filter);
+          if (!C.linked) {
+            C.open.r = new Set();
+            var xr = expandToLevel(m, lv, C.open.r, 'r', filter);
+            if (C.lastLevel) {
+              C.lastLevel = {
+                level: Math.max(C.lastLevel.level, xr.level),
+                capped: C.lastLevel.capped || xr.capped,
+                rows: Math.max(C.lastLevel.rows, xr.rows),
+                more: C.lastLevel.more || xr.more
+              };
+            }
+          }
         } else {
           C.open.l.add('');
           if (!C.linked) C.open.r.add('');
@@ -1420,6 +1450,7 @@
           paint(s);
         });
       },
+      resetExpansion: function () { C.resetNext = true; },
       setOptions: function (o) {
         if (o.linked !== undefined && o.linked !== C.linked) {
           C.linked = o.linked;
@@ -1429,6 +1460,12 @@
         }
         if (o.changesOnly !== undefined) C.changesOnly = !!o.changesOnly;
         if (o.sticky !== undefined) C.sticky = !!o.sticky;
+        if (o.defaultLevel !== undefined) C.defaultLevel = o.defaultLevel;
+        if (o.fontSize !== undefined) {
+          var fs = Math.max(11, Math.min(24, Number(o.fontSize) || 12));
+          C.fontSize = fs;
+          C.rowH = rowHeightFor(fs);
+        }
         relayout();
       },
       show: function (sideName, on) {
@@ -1487,7 +1524,9 @@
   var api = {
     S: S,
     LIMITS: { PREVIEW_CHARS: PREVIEW_CHARS, BUCKET: BUCKET, AUTO_ROWS: AUTO_ROWS, AUTO_DEPTH: AUTO_DEPTH,
-              EXPAND_ALL_MAX_ROWS: EXPAND_ALL_MAX_ROWS, ROW_H: ROW_H },
+              EXPAND_ALL_MAX_ROWS: EXPAND_ALL_MAX_ROWS, ROW_H: ROW_H, MAX_LEVEL: MAX_LEVEL },
+    rowHeightFor: rowHeightFor,
+    resolveDefaultLevel: resolveDefaultLevel,
     summary: summary,
     keyLabel: keyLabel,
     token: token,

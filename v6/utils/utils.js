@@ -330,6 +330,8 @@
       previewSticky: true,       // Preview pins the parents of the top row
       previewSearchMatch: "contains", // Preview search: 'contains' | 'exact' | 'fuzzy'
       previewSearchShow: "highlight", // Preview search: 'highlight' | 'filter'
+      previewDefaultLevel: "all",     // Preview default expand level: 'all' (up to 6) | 1..6
+      previewFontSize: 12,            // Preview unified font size in px (12..18)
     },
 
     loadAll: function () {
