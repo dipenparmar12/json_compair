@@ -287,6 +287,7 @@
       cleanOptions: null,      // per-action overrides for the text Clean menu
       showOnlyDiffs: false,
       wordWrap: true,       // Default word wrap enabled
+      lineNumbers: true,    // Show line numbers in both Preview and Response views
       scrollLock: true,     // Default scroll lock enabled
       theme: "default",     // default, light, or dark
       // Merge view settings

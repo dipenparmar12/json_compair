@@ -4390,6 +4390,21 @@ button:disabled,
 .jp-row.is-sel { background: var(--jp-sel); }
 .jp-scroll:focus .jp-row.is-sel { background: var(--jp-sel-focus); }
 
+.jp-lno {
+    display: inline-block;
+    box-sizing: border-box;
+    width: var(--jp-lno-w, 4.5ch);
+    height: var(--jp-row-h, 18px);
+    padding: 0 8px 0 4px;
+    text-align: right;
+    vertical-align: top;
+    color: var(--text-muted);
+    background: var(--bg-subtle, rgba(128, 128, 128, 0.04));
+    border-right: 1px solid var(--border);
+    user-select: none;
+    font-variant-numeric: tabular-nums;
+}
+
 .jp-caret {
     display: inline-flex;
     align-items: center;

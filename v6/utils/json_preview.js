@@ -917,6 +917,7 @@
       pane: { l: null, r: null },
       shown: { l: false, r: false },
       sticky: true,                // pin the parents of the top row (VS Code sticky scroll)
+      lineNumbers: true,           // show 1-based row numbers in the gutter
       hover: { s: null, i: -1 }   // linked: the row under the pointer, marked in the other panel
     };
     C.open.r = C.open.l;
@@ -936,6 +937,9 @@
         var P = C.pane[s];
         if (!P || !C.shown[s]) return;
         P.spacer.style.height = (C.rows[s].length * C.rowH) + 'px';
+        if (C.lineNumbers && P.el && P.el.style) {
+          P.el.style.setProperty('--jp-lno-w', (Math.max(3, String(C.rows[s].length).length) + 1.5) + 'ch');
+        }
         paint(s);
       });
       if (hooks.onLayout) hooks.onLayout();
@@ -1150,18 +1154,22 @@
       var has = s === 'l' ? n.hasL : n.hasR;
       var pinned = pinnedTop !== undefined;
       var style = 'top:' + (pinned ? pinnedTop : i * C.rowH) + 'px';
-      if (!has) return '<div class="jp-row jp-gap" style="' + style + '" data-i="' + i + '" aria-hidden="true"></div>';
+      if (!has) return '<div class="jp-row jp-gap" style="' + style + '" data-i="' + i + '" aria-hidden="true">' +
+        (C.lineNumbers ? '<span class="jp-lno" aria-hidden="true"></span>' : '') + '</div>';
       var st = status(m, n), v = valueOf(n, s), cls = 'jp-row';
       var canOpen = openableOn(n, s) || (!side && openable(n, null));
       var isOpen = canOpen && C.open[s].has(n.id);
       if (selected) cls += ' is-sel';
       if (st === S.LEFT || st === S.RIGHT) cls += ' jp-only';
       if (st === S.IGNORED) cls += ' jp-ign';
+      var indent = 4 + n.depth * INDENT;
       var h = '<div class="' + cls + '"' + (pinned ? '' : ' role="treeitem" id="jp-' + s + '-' + i + '"') + ' data-i="' + i + '"' +
         ' aria-level="' + (n.depth + 1) + '"' + (canOpen ? ' aria-expanded="' + isOpen + '"' : '') +
         (selected ? ' aria-selected="true"' : '') +
-        ' style="' + style + ';padding-left:' + (4 + n.depth * INDENT) + 'px">';
-      h += '<span class="jp-caret' + (openableOn(n, s) ? (isOpen ? ' is-open' : '') : ' jp-leaf') + '"></span>';
+        ' style="' + style + (C.lineNumbers ? '' : ';padding-left:' + indent + 'px') + '">';
+      if (C.lineNumbers) h += '<span class="jp-lno" aria-hidden="true">' + (i + 1) + '</span>';
+      h += '<span class="jp-caret' + (openableOn(n, s) ? (isOpen ? ' is-open' : '') : ' jp-leaf') + '"' +
+        (C.lineNumbers ? ' style="margin-left:' + indent + 'px"' : '') + '></span>';
       var container = n.kind === 'bucket' || isObj(v);
       if (st === S.CHANGED && container) h += '<span class="jp-dot" title="Differences inside"></span>';
       if (n.kind === 'bucket') {
@@ -1460,6 +1468,7 @@
         }
         if (o.changesOnly !== undefined) C.changesOnly = !!o.changesOnly;
         if (o.sticky !== undefined) C.sticky = !!o.sticky;
+        if (o.lineNumbers !== undefined) C.lineNumbers = !!o.lineNumbers;
         if (o.defaultLevel !== undefined) C.defaultLevel = o.defaultLevel;
         if (o.fontSize !== undefined) {
           var fs = Math.max(11, Math.min(24, Number(o.fontSize) || 12));

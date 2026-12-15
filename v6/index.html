@@ -262,6 +262,14 @@
                   <div class="setting-desc">Wrap long lines to fit editor width. A panel over 32 MB is not wrapped, so it scrolls smoothly.</div>
                 </div>
               </label>
+
+              <label class="setting-row">
+                <input type="checkbox" id="setting-line-numbers" checked />
+                <div class="setting-text">
+                  <div class="setting-title">Line Numbers</div>
+                  <div class="setting-desc">Show line numbers on both panels in Preview and Response views</div>
+                </div>
+              </label>
               
               <label class="setting-row">
                 <input type="checkbox" id="setting-scroll-lock" checked />
@@ -1257,8 +1265,9 @@
         }
       });
 
-      // Word wrap compartment for dynamic reconfiguration
+      // Word wrap and line numbers compartments for dynamic reconfiguration
       const wordWrapCompartment = new Compartment();
+      const lineNumbersCompartment = new Compartment();
       // Word wrap stops for a panel over WRAP_MAX_CHARS, and comes back when it
       // shrinks; the setting itself is not touched. A wrapped panel that tall
       // keeps re-measuring as it scrolls (CM6 logs "Measure loop restarted").
@@ -2286,6 +2295,7 @@
       
       // Load settings from localStorage
       let wordWrapEnabled = SettingsManager.get('wordWrap');
+      let lineNumbersEnabled = SettingsManager.get('lineNumbers') !== false;
       let scrollLocked = SettingsManager.get('scrollLock');
       let currentTheme = SettingsManager.get('theme');
 
@@ -3161,7 +3171,6 @@
       const basicSetup = [
         flashLineField,
         hoverPairing,
-        lineNumbers(),
         jsonLinter,
         // tooltipFilter -> [] suppresses the library's hover-only gutter
         // tooltip (see LintPop above for why); the markers themselves stay.
@@ -3402,6 +3411,7 @@
               diffViewExtensions,
               json(),
               wordWrapCompartment.of(wordWrapEnabled ? lineWrapping : []),
+              lineNumbersCompartment.of(lineNumbersEnabled ? lineNumbers() : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -3415,6 +3425,7 @@
               diffViewExtensions,
               json(),
               wordWrapCompartment.of(wordWrapEnabled ? lineWrapping : []),
+              lineNumbersCompartment.of(lineNumbersEnabled ? lineNumbers() : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -3536,6 +3547,7 @@
         // Load current settings into UI
         const settings = loadMergeSettings();
         document.getElementById('setting-word-wrap').checked = wordWrapEnabled;
+        document.getElementById('setting-line-numbers').checked = lineNumbersEnabled;
         document.getElementById('setting-scroll-lock').checked = scrollLocked;
         document.getElementById('setting-highlight-changes').checked = settings.highlightChanges;
         document.getElementById('setting-gutter').checked = settings.gutter;
@@ -3590,6 +3602,7 @@
         
         // Add live change listeners to all settings
         document.getElementById('setting-word-wrap').addEventListener('change', applyWordWrap);
+        document.getElementById('setting-line-numbers').addEventListener('change', applyLineNumbers);
         document.getElementById('setting-scroll-lock').addEventListener('change', applyScrollLock);
         document.getElementById('setting-highlight-changes').addEventListener('change', applyMergeSettings);
         document.getElementById('setting-gutter').addEventListener('change', applyMergeSettings);
@@ -4023,6 +4036,23 @@
         });
         
         updateStatus(wordWrapEnabled ? 'Word wrap enabled' : 'Word wrap disabled');
+      }
+
+      // Apply line numbers setting (live, both Response and Preview views)
+      function applyLineNumbers() {
+        lineNumbersEnabled = document.getElementById('setting-line-numbers').checked;
+        SettingsManager.set('lineNumbers', lineNumbersEnabled);
+
+        const ext = lineNumbersEnabled ? lineNumbers() : [];
+        if (mergeView) {
+          mergeView.a.dispatch({ effects: lineNumbersCompartment.reconfigure(ext) });
+          mergeView.b.dispatch({ effects: lineNumbersCompartment.reconfigure(ext) });
+        }
+        if (previewCtl) {
+          previewCtl.setOptions({ lineNumbers: lineNumbersEnabled });
+        }
+
+        updateStatus(lineNumbersEnabled ? 'Line numbers enabled' : 'Line numbers disabled');
       }
 
       // Apply scroll lock setting (live, no recreation needed)
@@ -5211,6 +5241,7 @@
               diffViewExtensions,
               json(),
               wordWrapCompartment.of(newWordWrap ? lineWrapping : []),
+              lineNumbersCompartment.of(lineNumbersEnabled ? lineNumbers() : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -5224,6 +5255,7 @@
               diffViewExtensions,
               json(),
               wordWrapCompartment.of(newWordWrap ? lineWrapping : []),
+              lineNumbersCompartment.of(lineNumbersEnabled ? lineNumbers() : []),
               themeCompartment.of(getThemeExtension(currentTheme)),
               ignoreCompartment.of(buildIgnoreExtension()),
               autoSaveExtension,
@@ -8806,6 +8838,7 @@
           linked: SettingsManager.get('previewLinkTree') !== false,
           changesOnly: SettingsManager.get('previewChangesOnly') === true,
           sticky: SettingsManager.get('previewSticky') !== false,
+          lineNumbers: lineNumbersEnabled,
           defaultLevel: SettingsManager.get('previewDefaultLevel') ?? 6,
           fontSize: initFontSize
         });
@@ -8997,6 +9030,7 @@
             linked: SettingsManager.get('previewLinkTree') !== false,
             changesOnly: SettingsManager.get('previewChangesOnly') === true,
             sticky: SettingsManager.get('previewSticky') !== false,
+            lineNumbers: lineNumbersEnabled,
             defaultLevel: SettingsManager.get('previewDefaultLevel') ?? 6
           });
         }
